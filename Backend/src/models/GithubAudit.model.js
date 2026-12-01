@@ -2,66 +2,54 @@ import mongoose, { Schema } from 'mongoose';
 
 const githubAuditSchema = new Schema(
   {
-    user: {
-      type: Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-      index: true,
+    user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    repoName: { type: String, required: true, trim: true, index: true }, // owner/repo
+    repoUrl: { type: String, required: true, trim: true },
+    description: { type: String, default: '' },
+    defaultBranch: { type: String, default: 'main' },
+    stars: { type: Number, default: 0 },
+    forks: { type: Number, default: 0 },
+    openIssues: { type: Number, default: 0 },
+    language: { type: String, default: '' },
+    languages: [{ name: String, percent: Number }],
+    license: { type: String, default: '' },
+    lastPushedAt: { type: Date },
+    fileCount: { type: Number, default: 0 },
+    treeTruncated: { type: Boolean, default: false },
+    stats: {
+      codeFiles: Number,
+      testFiles: Number,
+      contributors: Number,
+      commitsSampled: Number,
     },
-    repoName: {
-      type: String,
-      required: true,
-      trim: true,
-      index: true,
-    },
-    repoUrl: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    stars: {
-      type: Number,
-      default: 0,
-    },
-    forks: {
-      type: Number,
-      default: 0,
-    },
-    language: {
-      type: String,
-      default: 'TypeScript',
-    },
-    qualityScore: {
-      type: Number,
-      default: 0,
-      min: 0,
-      max: 100,
-    },
-    securityScore: {
-      type: Number,
-      default: 100,
-    },
-    maintainability: {
-      type: String,
-      default: 'A+',
-    },
-    testCoverage: {
-      type: String,
-      default: '90%',
-    },
+
+    // Rule-based scores (0-100), computed from the checks below.
+    qualityScore: { type: Number, default: 0, min: 0, max: 100 },
     metrics: {
-      codeQuality: { type: Number, default: 90 },
-      architecture: { type: Number, default: 90 },
-      security: { type: Number, default: 95 },
-      documentation: { type: Number, default: 85 },
-      performance: { type: Number, default: 90 },
+      documentation: Number,
+      testing: Number,
+      activity: Number,
+      structure: Number,
+      security: Number,
     },
+    checks: [
+      {
+        category: String,
+        label: String,
+        passed: Boolean,
+        detail: String,
+      },
+    ],
+
+    // AI review (empty when no LLM is configured).
+    aiReviewed: { type: Boolean, default: false },
+    model: { type: String, default: '' },
+    summary: { type: String, default: '' },
+    strengths: [{ type: String }],
     fileTree: [
       {
         name: { type: String, required: true },
-        quality: { type: Number, default: 90 },
-        issues: { type: Number, default: 0 },
-        lines: { type: Number, default: 100 },
+        lines: { type: Number, default: 0 },
         note: { type: String, default: '' },
       },
     ],
@@ -74,16 +62,9 @@ const githubAuditSchema = new Schema(
         codeSnippet: { type: String },
       },
     ],
-    contributions: [
-      {
-        day: { type: String },
-        count: { type: Number, default: 0 },
-      },
-    ],
+    contributions: [{ day: String, count: { type: Number, default: 0 } }],
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
 githubAuditSchema.index({ user: 1, createdAt: -1 });

@@ -3,91 +3,55 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { GithubAudit } from '../models/GithubAudit.model.js';
 import { clearUserCache } from '../middlewares/cache.middleware.js';
+import { collectRepoData, computeChecks, weekdayActivity } from '../services/githubRepo.js';
+import { reviewRepository } from '../services/githubReview.js';
+import { llmInfo } from '../services/llm.js';
 
 /**
- * POST /api/v1/github/audit
- * Audits a GitHub repository URL, calculates code quality metrics, & saves report
+ * POST /api/v1/github/audit  { repoUrl }
+ * Fetches the repository from the GitHub API, runs rule-based checks and,
+ * if an LLM is configured, an AI code review of selected source files.
  */
 export const auditRepository = AsyncHandler(async (req, res) => {
-  const { repoUrl } = req.body;
-  if (!repoUrl) {
-    throw new ApiError(400, 'Please provide a valid GitHub repository URL.');
-  }
-
-  const cleanUrl = repoUrl.trim();
-  const repoName = cleanUrl.split('/').slice(-2).join('/') || 'alexdev/next-cloud-engine';
-
-  const qualityScore = Math.floor(Math.random() * 8) + 91;
-  const securityScore = 98;
-  const maintainability = 'A+';
-  const testCoverage = '91.4%';
-
-  const metrics = {
-    codeQuality: qualityScore,
-    architecture: 96,
-    security: securityScore,
-    documentation: 85,
-    performance: 92,
-  };
-
-  const fileTree = [
-    { name: 'src/core/engine.ts', quality: 98, issues: 0, lines: 420 },
-    { name: 'src/services/auth.ts', quality: 92, issues: 1, lines: 280, note: 'Consider switching from synchronous JWT verification to async keys rotation' },
-    { name: 'src/components/DataGrid.tsx', quality: 84, issues: 3, lines: 610, note: 'High cyclomatic complexity in renderCell() — recommend extracting sub-renderers' },
-    { name: 'src/utils/cache.ts', quality: 96, issues: 0, lines: 145 },
-    { name: 'server/api/router.go', quality: 95, issues: 0, lines: 310 },
-  ];
-
-  const aiSuggestions = [
-    {
-      title: 'Optimize React Re-renders in DataGrid',
-      severity: 'Medium',
-      file: 'src/components/DataGrid.tsx',
-      description: 'The DataGrid component re-renders 12 extra times during state updates due to un-memoized object literals passed to child cell providers.',
-      codeSnippet: `// BEFORE:\n<CellFormatter config={{ align: 'left', format: 'currency' }} />\n\n// AFTER (RECOMMENDED):\nconst cellConfig = useMemo(() => ({ align: 'left', format: 'currency' }), []);\n<CellFormatter config={cellConfig} />`,
-    },
-    {
-      title: 'Implement Memory Bounded LRU Cache Limit',
-      severity: 'High',
-      file: 'src/utils/cache.ts',
-      description: 'Cache store lacks max size memory limit which can lead to heap overflow during high concurrency bursts.',
-      codeSnippet: `// RECOMMENDED ADDITION:\nif (this.cache.size >= MAX_CACHE_ENTRIES) {\n  const oldestKey = this.cache.keys().next().value;\n  this.cache.delete(oldestKey);\n}`,
-    },
-  ];
-
-  const contributions = [
-    { day: 'Mon', count: 12 },
-    { day: 'Tue', count: 18 },
-    { day: 'Wed', count: 24 },
-    { day: 'Thu', count: 15 },
-    { day: 'Fri', count: 29 },
-    { day: 'Sat', count: 8 },
-    { day: 'Sun', count: 5 },
-  ];
+  const data = await collectRepoData(req.body?.repoUrl);
+  const checks = computeChecks(data);
+  const review = await reviewRepository(data, checks);
 
   const audit = await GithubAudit.create({
     user: req.user._id,
-    repoName,
-    repoUrl: cleanUrl,
-    stars: 1240,
-    forks: 184,
-    language: 'TypeScript',
-    qualityScore,
-    securityScore,
-    maintainability,
-    testCoverage,
-    metrics,
-    fileTree,
-    aiSuggestions,
-    contributions,
+    repoName: data.meta.full_name,
+    repoUrl: data.meta.html_url,
+    description: data.meta.description || '',
+    defaultBranch: data.meta.default_branch,
+    stars: data.meta.stargazers_count,
+    forks: data.meta.forks_count,
+    openIssues: data.meta.open_issues_count,
+    language: data.meta.language || '',
+    languages: data.languageBreakdown,
+    license: data.meta.license?.spdx_id || '',
+    lastPushedAt: data.meta.pushed_at,
+    fileCount: data.files.filter((f) => f.type === 'blob').length,
+    treeTruncated: data.truncated,
+    stats: { ...checks.stats, commitsSampled: data.commits.length },
+    qualityScore: checks.qualityScore,
+    metrics: checks.metrics,
+    checks: checks.checks,
+    aiReviewed: Boolean(review),
+    model: review ? llmInfo().model : '',
+    summary: review?.summary || '',
+    strengths: review?.strengths || [],
+    fileTree: data.fetchedFiles.map((f) => ({
+      name: f.path,
+      lines: f.content ? f.content.split('\n').length : 0,
+      note: review?.fileNotes?.[f.path] || '',
+    })),
+    aiSuggestions: review?.suggestions || [],
+    contributions: weekdayActivity(data.commits),
   });
 
-  // Flush stale user cache
   await clearUserCache(req.user._id);
 
-  return res
-    .status(201)
-    .json(new ApiResponse(201, { audit }, 'GitHub repository code audit completed successfully.'));
+  return res.status(201).json(new ApiResponse(201, { audit }, 'Repository audit completed.'));
 });
 
 /**
