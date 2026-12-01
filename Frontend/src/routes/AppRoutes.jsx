@@ -1,49 +1,42 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { MainLayout } from '../layouts/MainLayout';
-import { DashboardLayout } from '../layouts/DashboardLayout';
-
-import Landing from '../pages/Landing';
-import Login from '../pages/Login';
-import Signup from '../pages/Signup';
-import Dashboard from '../pages/Dashboard';
-import ResumeAnalyzer from '../pages/ResumeAnalyzer';
-import GitHubReviewer from '../pages/GitHubReviewer';
-import AIChat from '../pages/AIChat';
-import Visualizer from '../pages/Visualizer';
-import Profile from '../pages/Profile';
+import { PublicLayout } from '../layouts/PublicLayout';
+import { AppLayout } from '../layouts/AppLayout';
 import ProtectedRoute from './ProtectedRoute';
+import Landing from '../pages/Landing';
+import { Login, Signup } from '../pages/Auth';
+import Dashboard from '../pages/Dashboard';
+import ResumeReview from '../pages/ResumeReview';
+import RepoAudit from '../pages/RepoAudit';
+import Assistant from '../pages/Assistant';
+import Profile from '../pages/Profile';
 
-export const AppRoutes = () => {
+export function AppRoutes() {
   return (
     <Routes>
-      {/* Public Pages with MainLayout */}
-      <Route element={<MainLayout />}>
+      <Route element={<PublicLayout />}>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
       </Route>
 
-      {/* Protected Workspace Pages with DashboardLayout */}
       <Route
         element={
           <ProtectedRoute>
-            <DashboardLayout />
+            <AppLayout />
           </ProtectedRoute>
         }
       >
         <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/resume" element={<ResumeAnalyzer />} />
-        <Route path="/github" element={<GitHubReviewer />} />
-        <Route path="/chat" element={<AIChat />} />
-        <Route path="/visualizer" element={<Visualizer />} />
+        <Route path="/resume" element={<ResumeReview />} />
+        <Route path="/resume/:id" element={<ResumeReview />} />
+        <Route path="/github" element={<RepoAudit />} />
+        <Route path="/github/:id" element={<RepoAudit />} />
+        <Route path="/chat" element={<Assistant />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
 
-      {/* Fallback redirect */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
-};
-
-export default AppRoutes;
+}

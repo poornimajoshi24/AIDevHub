@@ -1,206 +1,90 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
-import { Badge } from '../components/ui/Badge';
-import { 
-  Sparkles, 
-  FileText, 
-  Github, 
-  Zap, 
-  ShieldCheck, 
-  Cpu, 
-  ArrowRight, 
-  CheckCircle2, 
-  Terminal, 
-  Activity,
-  Star,
-  Layers
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Checklist, ScoreBars } from '../components/report';
 
-export const Landing = () => {
-  const navigate = useNavigate();
+const exampleChecks = [
+  { label: 'README has setup / installation steps', passed: true },
+  { label: 'Contains test files', passed: false, detail: '0 test files' },
+  { label: 'No .env files committed', passed: false, detail: 'backend/.env' },
+  { label: 'Descriptive commit messages', passed: false, detail: '9 of 14 say "update"' },
+  { label: 'Has a .gitignore', passed: true },
+];
 
+const tools = [
+  {
+    title: 'Resume review',
+    body: 'Upload a PDF or DOCX and name the role you are applying for. You get the skills a recruiter will see, the keywords you are missing, and specific lines to rewrite.',
+  },
+  {
+    title: 'Repository audit',
+    body: 'Paste a public GitHub link. AIDevHub reads the code through the GitHub API, runs 21 checks on documentation, tests, history, structure and security, and reviews your main source files.',
+  },
+  {
+    title: 'Assistant',
+    body: 'Ask about a bug, a design decision or an interview question. The assistant knows your latest resume and repository results.',
+  },
+];
+
+export default function Landing() {
   return (
-    <div className="flex flex-col gap-20 py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto overflow-hidden">
-      
-      {/* HERO SECTION */}
-      <section className="flex flex-col items-center text-center pt-8 gap-6 relative">
-        {/* Glow halo */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[350px] bg-purple-600/20 blur-[150px] rounded-full pointer-events-none" />
-
-        <Badge variant="purple" size="lg" icon={Sparkles} className="animate-pulse">
-          Next-Gen AI Developer & Career Intelligence Platform
-        </Badge>
-
-        <motion.h1
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="text-4xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[1.1] max-w-5xl"
-        >
-          Supercharge Your Engineering Career & <span className="text-gradient">Code Quality with AI</span>
-        </motion.h1>
-
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.1 }}
-          className="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed"
-        >
-          Upload your resume for real-time <span className="text-purple-300 font-medium">ATS score optimization</span> and connect your GitHub projects for deep <span className="text-cyan-300 font-medium">architectural code reviews</span>, security audits, and automated refactoring suggestions.
-        </motion.p>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
-          className="flex flex-wrap items-center justify-center gap-4 mt-2"
-        >
-          <Button
-            variant="primary"
-            size="lg"
-            icon={Zap}
-            onClick={() => navigate('/dashboard')}
-            className="shadow-glow-purple"
-          >
-            Launch AI Dashboard Free
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="lg"
-            icon={Github}
-            onClick={() => navigate('/github')}
-          >
-            Review GitHub Repository
-          </Button>
-        </motion.div>
-
-        {/* Feature stats ticker */}
-        <div className="flex flex-wrap items-center justify-center gap-8 pt-8 text-xs text-slate-400 font-mono border-t border-white/10 mt-4">
-          <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> 99.4% ATS Accuracy</span>
-          <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-cyan-400" /> 14ms AI Code Audit</span>
-          <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-purple-400" /> Powered by Gemini 3.6</span>
-        </div>
-      </section>
-
-      {/* FEATURE CARDS DEMO MATRIX */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        
-        {/* Card 1: Resume AI */}
-        <Card hoverEffect={true} glow glowColor="purple" className="flex flex-col justify-between gap-6 p-8">
-          <div className="flex flex-col gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center text-purple-300">
-              <FileText className="w-6 h-6" />
-            </div>
-            <h3 className="text-2xl font-bold text-white">AI Resume & ATS Score Optimizer</h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Instantly analyze your resume against 50,000+ tech job descriptions. Get a detailed ATS grade, missing keyword alerts, skill gap matrices, and quantifiable bullet rewrites.
-            </p>
-          </div>
-
-          <div className="glass-panel p-4 rounded-2xl border border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-mono font-bold text-sm">
-                92%
-              </div>
-              <div>
-                <p className="text-xs font-bold text-white">Greenhouse ATS Grade: A+</p>
-                <p className="text-[11px] text-slate-400">9 Keywords matched, 3 Skill Gaps</p>
-              </div>
-            </div>
-            <Link to="/resume">
-              <Button variant="ghost" size="sm" icon={ArrowRight}>
-                Try Resume AI
-              </Button>
+    <div className="mx-auto max-w-5xl px-5">
+      <section className="grid items-center gap-12 py-16 md:grid-cols-[1.1fr_1fr] md:py-24">
+        <div>
+          <h1 className="text-3xl font-semibold md:text-4xl">Find out what an interviewer will notice first.</h1>
+          <p className="mt-5 max-w-prose text-lg text-muted">
+            Upload your resume or paste a GitHub repository. AIDevHub reviews it the way a hiring engineer would and tells you exactly what
+            to fix before you apply.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to="/signup" className="rounded bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-hover">
+              Create a free account
+            </Link>
+            <Link to="/login" className="rounded border border-line px-5 py-2.5 text-sm font-medium hover:bg-surface">
+              Log in
             </Link>
           </div>
-        </Card>
-
-        {/* Card 2: GitHub Code Audit */}
-        <Card hoverEffect={true} glow glowColor="cyan" className="flex flex-col justify-between gap-6 p-8">
-          <div className="flex flex-col gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-cyan-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
-              <Github className="w-6 h-6" />
-            </div>
-            <h3 className="text-2xl font-bold text-white">GitHub AI Code Quality Auditor</h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Paste any GitHub repository link. Our AI parses code structure, cyclomatic complexity, security vulnerabilities, test coverage, and generates step-by-step refactoring PR recommendations.
-            </p>
-          </div>
-
-          <div className="glass-panel p-4 rounded-2xl border border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-mono font-bold text-sm">
-                94
-              </div>
-              <div>
-                <p className="text-xs font-bold text-white">Repo: alexdev/next-engine</p>
-                <p className="text-[11px] text-slate-400">0 Security Issues | High Test Coverage</p>
-              </div>
-            </div>
-            <Link to="/github">
-              <Button variant="ghost" size="sm" icon={ArrowRight}>
-                Try Code Audit
-              </Button>
-            </Link>
-          </div>
-        </Card>
-      </section>
-
-      {/* TECH ARCHITECTURE INTERACTIVE HIGHLIGHTS */}
-      <section className="glass-panel rounded-3xl p-8 md:p-12 border border-white/10 flex flex-col gap-8 relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-6">
-          <div>
-            <Badge variant="cyan" size="md">
-              Enterprise Suite Capabilities
-            </Badge>
-            <h2 className="text-3xl font-extrabold text-white mt-2">Built for Modern Tech Leaders</h2>
-          </div>
-          <Link to="/dashboard">
-            <Button variant="primary" size="md" icon={ArrowRight}>
-              Explore Full Dashboard
-            </Button>
-          </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div className="flex flex-col gap-2 p-4 rounded-2xl glass-panel border border-white/5">
-            <div className="p-2 w-fit rounded-xl bg-purple-500/10 text-purple-400 mb-2">
-              <Cpu className="w-5 h-5" />
-            </div>
-            <h4 className="text-base font-bold text-white">AI Architecture Visualizer</h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Auto-generate live interactive SVG dependency graphs directly from code imports.
-            </p>
+        <figure className="rounded-md border border-line bg-paper p-5 shadow-[0_1px_0_#DFE4DE,0_12px_32px_-16px_rgba(24,32,27,0.25)]">
+          <figcaption className="mb-4 flex items-baseline justify-between text-sm">
+            <span className="font-medium">student/expense-tracker</span>
+            <span className="text-muted">Example report</span>
+          </figcaption>
+          <div className="mb-5 flex items-baseline gap-1">
+            <span className="text-3xl font-semibold text-warn tabular-nums">58</span>
+            <span className="text-muted">/100</span>
           </div>
-
-          <div className="flex flex-col gap-2 p-4 rounded-2xl glass-panel border border-white/5">
-            <div className="p-2 w-fit rounded-xl bg-cyan-500/10 text-cyan-400 mb-2">
-              <Terminal className="w-5 h-5" />
-            </div>
-            <h4 className="text-base font-bold text-white">Interactive AI Developer Mentor</h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Chat in real-time with an AI model fine-tuned on system design, algorithms, and career strategy.
-            </p>
+          <ScoreBars
+            items={[
+              { label: 'Documentation', value: 80 },
+              { label: 'Testing', value: 0 },
+              { label: 'Security', value: 45 },
+              { label: 'Structure', value: 86 },
+            ]}
+          />
+          <div className="mt-5 border-t border-line pt-2">
+            <Checklist checks={exampleChecks} />
           </div>
-
-          <div className="flex flex-col gap-2 p-4 rounded-2xl glass-panel border border-white/5">
-            <div className="p-2 w-fit rounded-xl bg-emerald-500/10 text-emerald-400 mb-2">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h4 className="text-base font-bold text-white">Zero Data Retention</h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Your source code and resume details are processed in secure ephemeral memory sandbox environments.
-            </p>
-          </div>
-        </div>
+        </figure>
       </section>
 
+      <section className="grid gap-10 border-t border-line py-14 md:grid-cols-3">
+        {tools.map((t) => (
+          <div key={t.title}>
+            <h2 className="text-lg font-semibold">{t.title}</h2>
+            <p className="mt-2 text-muted">{t.body}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="border-t border-line py-14">
+        <h2 className="text-lg font-semibold">How the scores are calculated</h2>
+        <p className="mt-2 max-w-prose text-muted">
+          Repository scores come from fixed checks you can see one by one, not from an AI guess. Resume scores combine automatic checks
+          (contact details, sections, length, measurable results) with a language model&rsquo;s review of keywords and impact. The AI
+          only comments on files and text it was actually given.
+        </p>
+      </section>
     </div>
   );
-};
-
-export default Landing;
+}
