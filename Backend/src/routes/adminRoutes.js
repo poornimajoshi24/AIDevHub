@@ -7,7 +7,7 @@ const router = Router();
 // Protect all admin routes with verifyJWT and RBAC restriction
 router.use(verifyJWT);
 
-// GET /api/v1/admin/stats (Only accessible to 'admin' and 'staff_architect' roles)
-router.get('/stats', restrictTo('admin', 'staff_architect'), getAdminStats);
+// GET /api/v1/admin/stats (admin only)
+router.get('/stats', restrictTo('admin'), getAdminStats);
 
 export default router;

@@ -1,12 +1,11 @@
 import mongoose from 'mongoose';
 import { logger } from './logger.js';
+import { config } from './env.js';
 
 let mongoMemoryServerInstance = null;
 
 export const connectDB = async () => {
-  const uri =
-    process.env.MONGODB_URI ||
-    'mongodb://127.0.0.1:27017/aidevhub';
+  const uri = config.mongoUri;
 
   try {
     const conn = await mongoose.connect(uri, {

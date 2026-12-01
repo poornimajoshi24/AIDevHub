@@ -2,6 +2,7 @@ import mongoose, { Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { config } from '../config/env.js';
 
 const userSchema = new Schema(
   {
@@ -26,20 +27,16 @@ const userSchema = new Schema(
     },
     avatar: {
       type: String,
-      default: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80',
+      default: '',
     },
     role: {
       type: String,
-      enum: ['developer', 'senior_engineer', 'staff_architect', 'admin'],
-      default: 'senior_engineer',
+      enum: ['developer', 'admin'],
+      default: 'developer',
     },
     githubUsername: {
       type: String,
       default: '',
-    },
-    tier: {
-      type: String,
-      default: 'Pro AI Architect',
     },
     isVerified: {
       type: Boolean,
@@ -86,9 +83,9 @@ userSchema.methods.generateAccessToken = function () {
       name: this.name,
       role: this.role,
     },
-    process.env.ACCESS_TOKEN_SECRET || 'aidevhub_access_secret_key_2026_super_secure',
+    config.jwt.accessSecret,
     {
-      expiresIn: process.env.ACCESS_TOKEN_EXPIRY || '15m',
+      expiresIn: config.jwt.accessExpiry,
     }
   );
 };
@@ -101,9 +98,9 @@ userSchema.methods.generateRefreshToken = function () {
     {
       _id: this._id,
     },
-    process.env.REFRESH_TOKEN_SECRET || 'aidevhub_refresh_secret_key_2026_super_secure',
+    config.jwt.refreshSecret,
     {
-      expiresIn: process.env.REFRESH_TOKEN_EXPIRY || '7d',
+      expiresIn: config.jwt.refreshExpiry,
     }
   );
 };
@@ -123,5 +120,17 @@ userSchema.methods.getResetPasswordToken = function () {
 
   return resetToken;
 };
+
+// Never send secrets to the client, even by accident.
+userSchema.set('toJSON', {
+  transform: (doc, ret) => {
+    delete ret.password;
+    delete ret.refreshToken;
+    delete ret.resetPasswordToken;
+    delete ret.resetPasswordExpire;
+    delete ret.__v;
+    return ret;
+  },
+});
 
 export const User = mongoose.model('User', userSchema);

@@ -65,6 +65,7 @@ export const logger = winston.createLogger({
   level: process.env.NODE_ENV === 'development' ? 'debug' : 'info',
   levels,
   transports,
+  silent: process.env.NODE_ENV === 'test',
 });
 
 // Stream object for Morgan integration

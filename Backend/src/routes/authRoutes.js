@@ -5,6 +5,7 @@ import {
   logoutUser,
   refreshAccessToken,
   getCurrentUser,
+  updateProfile,
   forgotPassword,
   resetPassword,
 } from '../controllers/authController.js';
@@ -22,5 +23,6 @@ router.post('/reset-password/:token', resetPassword);
 // Protected Auth Routes (Require verifyJWT)
 router.post('/logout', verifyJWT, logoutUser);
 router.get('/me', verifyJWT, getCurrentUser);
+router.patch('/me', verifyJWT, updateProfile);
 
 export default router;
