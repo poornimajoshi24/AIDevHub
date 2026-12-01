@@ -14,5 +14,8 @@
     "start:prod": "node Backend/server.js"
   },
   "author": "Poornima Joshi",
-  "license": "ISC"
+  "license": "ISC",
+  "engines": {
+    "node": ">=22"
+  }
 }

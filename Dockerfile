@@ -1,5 +1,5 @@
 # 1. Build the React frontend
-FROM node:20-alpine AS frontend
+FROM node:22-alpine AS frontend
 WORKDIR /app/Frontend
 COPY Frontend/package*.json ./
 RUN npm ci
@@ -7,7 +7,7 @@ COPY Frontend ./
 RUN npm run build
 
 # 2. Backend runtime that also serves the built frontend
-FROM node:20-alpine
+FROM node:22-alpine
 ENV NODE_ENV=production PORT=5001
 WORKDIR /app
 COPY Backend/package*.json Backend/

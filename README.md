@@ -43,7 +43,7 @@ Socket.IO connection authenticated with the same HttpOnly JWT cookie. Replies st
 
 ## Running locally
 
-Requirements: Node.js 20+, and MongoDB (local, Atlas, or none: in development an in-memory MongoDB starts automatically).
+Requirements: Node.js 22+, and MongoDB (local, Atlas, or none: in development an in-memory MongoDB starts automatically).
 
 ```bash
 git clone https://github.com/poornimajoshi24/AIDevHub.git
