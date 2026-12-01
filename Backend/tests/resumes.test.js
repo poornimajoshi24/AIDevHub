@@ -1,69 +1,94 @@
+import fs from 'fs';
 import request from 'supertest';
-import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
 import { app } from '../src/app.js';
+import { connectTestDb, disconnectTestDb } from './helpers/db.js';
+import { installFetchMock, llmResponse } from './helpers/fetchMock.js';
 
-let mongoServer;
+const resumeText = fs.readFileSync(new URL('./fixtures/resume.txt', import.meta.url));
+const mock = installFetchMock();
+let cookie;
 
 beforeAll(async () => {
-  mongoServer = await MongoMemoryServer.create();
-  const uri = mongoServer.getUri();
-  await mongoose.connect(uri);
+  await connectTestDb('resumes');
+  const res = await request(app)
+    .post('/api/v1/auth/register')
+    .send({ name: 'Resume Tester', email: `resume.${Date.now()}@example.com`, password: 'CorrectHorse42' });
+  cookie = res.headers['set-cookie'];
 });
-
+afterEach(() => mock.reset());
 afterAll(async () => {
-  await mongoose.connection.close();
-  if (mongoServer) {
-    await mongoServer.stop();
-  }
+  mock.restore();
+  await disconnectTestDb();
 });
 
-describe('📄 Resumes API Integration Test Suite', () => {
-  let authCookie;
-
-  beforeAll(async () => {
-    // Create test user and obtain auth cookies
-    const regRes = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        name: 'Resume Tester',
-        email: `resume.jest.${Date.now()}@aidevhub.io`,
-        password: 'TestPassword2026!',
-      });
-    authCookie = regRes.headers['set-cookie'];
-  });
-
-  it('1. GET /api/v1/resumes -> should fetch empty resume array for new user', async () => {
-    const res = await request(app)
-      .get('/api/v1/resumes')
-      .set('Cookie', authCookie);
-
+describe('Resumes API', () => {
+  test('starts empty', async () => {
+    const res = await request(app).get('/api/v1/resumes').set('Cookie', cookie);
     expect(res.statusCode).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.resumes).toBeDefined();
     expect(res.body.data.pagination.total).toBe(0);
   });
 
-  it('2. POST /api/v1/resumes/upload -> should upload sample resume and compute ATS score', async () => {
+  test('analyzes an uploaded resume with the LLM and stores the result', async () => {
+    mock.on('https://llm.test/', (url, options) => {
+      const prompt = JSON.parse(options.body).messages[1].content;
+      expect(prompt).toContain('Target role: Backend Intern');
+      expect(prompt).toContain('Reduced API response time by 35%');
+      return llmResponse({
+        summary: 'Solid early-career resume.',
+        detectedSkills: ['React', 'Node.js', 'Redis'],
+        keywordsFound: ['Node.js', 'Express', 'MongoDB', 'REST API'],
+        keywordsMissing: ['SQL'],
+        impactScore: 82,
+        relevanceScore: 78,
+        skillGaps: [{ skill: 'SQL', priority: 'High', reason: 'Most backend roles use relational databases.' }],
+        tips: [{ category: 'Impact', type: 'suggestion', text: 'Mention how many users the Expense Splitter has.' }],
+      });
+    });
+
     const res = await request(app)
       .post('/api/v1/resumes/upload')
-      .set('Cookie', authCookie)
-      .attach('resume', Buffer.from('Dummy resume text content for testing'), 'test_resume.pdf');
+      .set('Cookie', cookie)
+      .field('targetRole', 'Backend Intern')
+      .attach('resume', resumeText, { filename: 'riya.txt', contentType: 'text/plain' });
 
     expect(res.statusCode).toBe(201);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.resume.overallScore).toBeGreaterThanOrEqual(80);
-    expect(res.body.data.resume.atsScore).toBeDefined();
+    const r = res.body.data.resume;
+    expect(r.detectedSkills).toEqual(['React', 'Node.js', 'Redis']);
+    expect(r.breakdown.impact).toBe(82);
+    expect(r.atsScore.keywordsMissing).toEqual(['SQL']);
+    expect(r.signals.sections.experience).toBe(true);
+    expect(r.overallScore).toBeGreaterThan(50);
+    expect(r.model).toBe('test-model');
   });
 
-  it('3. GET /api/v1/resumes -> should now return 1 resume document with pagination', async () => {
-    const res = await request(app)
-      .get('/api/v1/resumes')
-      .set('Cookie', authCookie);
+  test('lists the stored analysis', async () => {
+    const res = await request(app).get('/api/v1/resumes').set('Cookie', cookie);
+    expect(res.body.data.resumes).toHaveLength(1);
+  });
 
-    expect(res.statusCode).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.resumes.length).toBe(1);
-    expect(res.body.data.pagination.total).toBe(1);
+  test('rejects uploads without a file or with an unsupported type', async () => {
+    const none = await request(app).post('/api/v1/resumes/upload').set('Cookie', cookie);
+    expect(none.statusCode).toBe(400);
+
+    const image = await request(app)
+      .post('/api/v1/resumes/upload')
+      .set('Cookie', cookie)
+      .attach('resume', Buffer.from('fake'), { filename: 'cv.png', contentType: 'image/png' });
+    expect(image.statusCode).toBe(400);
+  });
+
+  test('passes AI provider failures through as a clear error', async () => {
+    mock.on('https://llm.test/', () => new Response('overloaded', { status: 503 }));
+    const res = await request(app)
+      .post('/api/v1/resumes/upload')
+      .set('Cookie', cookie)
+      .attach('resume', resumeText, { filename: 'riya.txt', contentType: 'text/plain' });
+    expect(res.statusCode).toBe(502);
+    expect(res.body.message).toMatch(/AI provider returned 503/);
+  });
+
+  test('requires login', async () => {
+    const res = await request(app).get('/api/v1/resumes');
+    expect(res.statusCode).toBe(401);
   });
 });

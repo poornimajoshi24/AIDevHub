@@ -1,0 +1,23 @@
+Riya Sharma
+riya.sharma@example.com | +91 98765 43210 | linkedin.com/in/riyasharma | github.com/riyasharma
+
+EDUCATION
+B.Tech in Information Technology, Example Institute of Technology, 2024 - 2028. CGPA 8.4/10
+
+EXPERIENCE
+Software Engineering Intern, Acme Labs (Jan 2026 - Apr 2026)
+- Built a React dashboard used by 40 support agents to track customer tickets in real time
+- Reduced API response time by 35% by adding Redis caching to three Express endpoints
+- Wrote 25 Jest tests for the billing service, raising coverage from 40% to 72%
+
+PROJECTS
+Expense Splitter (React, Node.js, MongoDB)
+- Developed a REST API with JWT authentication and role-based access for group expenses
+- Deployed on Render with a GitHub Actions pipeline that runs tests on every push
+Campus Events App
+- Designed a mobile-first UI in Figma and implemented it with React and Tailwind CSS
+
+SKILLS
+Languages: JavaScript, TypeScript, Python, C
+Frameworks: React, Node.js, Express
+Tools: Git, MongoDB, Redis, Docker, Jest, Figma
