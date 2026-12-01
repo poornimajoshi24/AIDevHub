@@ -1,45 +1,35 @@
-import dotenv from 'dotenv';
+import { config } from './src/config/env.js'; // must be first: loads .env
+import http from 'http';
 import { app } from './src/app.js';
 import { connectDB } from './src/config/db.js';
 import { logger } from './src/config/logger.js';
+import { initSocketServer } from './src/socket/socketServer.js';
+import { llmInfo } from './src/services/llm.js';
 
-// Load environment variables
-dotenv.config();
-
-const PORT = process.env.PORT || 5001;
-
-
-// Catch Uncaught Exceptions
 process.on('uncaughtException', (err) => {
-  logger.error('UNCAUGHT EXCEPTION! 💥 Shutting down...', { message: err.message, stack: err.stack });
+  logger.error('Uncaught exception, shutting down', { message: err.message, stack: err.stack });
   process.exit(1);
 });
 
-// Initialize Database Connection & Start Express Server
-const startServer = async () => {
-  try {
-    // Attempt DB Connection
-    await connectDB();
-  } catch (error) {
-    logger.warn('⚠️ MongoDB connection could not be established immediately. Starting server in fallback mode...');
-  }
+const start = async () => {
+  await connectDB();
 
-const server = app.listen(PORT, "0.0.0.0", () => {
-    logger.info(
-        `🚀 Server running in [${process.env.NODE_ENV || 'development'}] mode on port ${PORT}`
-    );
-    logger.info(
-        `🏥 Health check available at: http://localhost:${PORT}/api/v1/health`
-    );
-});
+  const server = http.createServer(app);
+  initSocketServer(server);
 
-  // Catch Unhandled Promise Rejections
+  server.listen(config.port, '0.0.0.0', () => {
+    const ai = llmInfo();
+    logger.info(`Server running on port ${config.port} (${process.env.NODE_ENV || 'development'})`);
+    logger.info(ai.configured ? `AI features enabled (model: ${ai.model})` : 'AI features disabled: set LLM_API_KEY to enable them');
+  });
+
   process.on('unhandledRejection', (err) => {
-    logger.error('UNHANDLED REJECTION! 💥 Shutting down server...', { message: err.message, stack: err.stack });
-    server.close(() => {
-      process.exit(1);
-    });
+    logger.error('Unhandled rejection, shutting down', { message: err?.message, stack: err?.stack });
+    server.close(() => process.exit(1));
   });
 };
 
-startServer();
+start().catch((error) => {
+  logger.error(`Failed to start: ${error.message}`);
+  process.exit(1);
+});

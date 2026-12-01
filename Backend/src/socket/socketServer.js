@@ -1,185 +1,156 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import { config } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { User } from '../models/User.model.js';
+import { Resume } from '../models/Resume.model.js';
+import { GithubAudit } from '../models/GithubAudit.model.js';
+import { streamChatCompletion, isLLMConfigured } from '../services/llm.js';
 
 let io = null;
 
-/**
- * Parses cookies from HTTP Cookie header string
- */
+const MAX_HISTORY = 12; // messages kept per conversation (6 back-and-forths)
+const MAX_MESSAGE_LENGTH = 4000;
+const RATE_LIMIT = { windowMs: 60_000, max: 15 }; // messages per user per minute
+
 const parseCookies = (cookieHeader) => {
   const cookies = {};
   if (!cookieHeader) return cookies;
   cookieHeader.split(';').forEach((cookie) => {
-    const parts = cookie.split('=');
-    cookies[parts.shift().trim()] = decodeURI(parts.join('='));
+    const [key, ...rest] = cookie.split('=');
+    cookies[key.trim()] = decodeURIComponent(rest.join('='));
   });
   return cookies;
 };
 
-/**
- * Socket.IO JWT Authentication Middleware
- */
+/** Only logged-in users may connect: the chat uses a paid/limited AI API. */
 const socketAuthMiddleware = async (socket, next) => {
   try {
     const cookies = parseCookies(socket.handshake.headers.cookie);
-    const token =
-      socket.handshake.auth?.token ||
-      socket.handshake.headers?.authorization?.replace('Bearer ', '') ||
-      cookies.accessToken;
+    const token = socket.handshake.auth?.token || cookies.accessToken;
+    if (!token) return next(new Error('unauthorized'));
 
-    if (!token) {
-      // Allow guest connection in dev mode with fallback user
-      socket.user = {
-        _id: 'guest_user_' + socket.id,
-        name: 'Guest Developer',
-        role: 'developer',
-      };
-      return next();
-    }
+    const decoded = jwt.verify(token, config.jwt.accessSecret);
+    const user = await User.findById(decoded?._id).select('_id name');
+    if (!user) return next(new Error('unauthorized'));
 
-    const decoded = jwt.verify(
-      token,
-      process.env.ACCESS_TOKEN_SECRET || 'aidevhub_access_secret_key_2026_super_secure'
-    );
-
-    const user = await User.findById(decoded?._id).select('-password');
-    if (!user) {
-      socket.user = { _id: decoded._id, name: decoded.name || 'Developer', role: 'developer' };
-    } else {
-      socket.user = user;
-    }
-
-    next();
-  } catch (error) {
-    logger.warn(`Socket Auth Warning: ${error.message} - fallback to guest session.`);
-    socket.user = {
-      _id: 'guest_' + Date.now(),
-      name: 'Guest Developer',
-      role: 'developer',
-    };
-    next();
+    socket.user = user;
+    return next();
+  } catch {
+    return next(new Error('unauthorized'));
   }
 };
 
-/**
- * Initializes Socket.IO Server attached to HTTP Server instance
- * 
- * @param {Object} httpServer - Node.js HTTP Server instance
- */
+const SYSTEM_PROMPT = `You are the AIDevHub assistant: a helpful senior software engineer mentoring a student developer.
+Answer programming, debugging, system design, resume and interview questions clearly and correctly.
+Use Markdown: short paragraphs, bullet lists, and fenced code blocks with a language tag.
+If you are unsure, say so instead of guessing. Keep answers focused; do not pad them.`;
+
+/** A short summary of the user's own latest analyses, so the assistant can refer to them. */
+async function userContext(userId) {
+  const [resume, audit] = await Promise.all([
+    Resume.findOne({ user: userId }).sort('-createdAt').select('targetRole overallScore skillGaps detectedSkills').lean(),
+    GithubAudit.findOne({ user: userId }).sort('-createdAt').select('repoName qualityScore metrics').lean(),
+  ]);
+  const parts = [];
+  if (resume) {
+    parts.push(
+      `Latest resume analysis: score ${resume.overallScore}/100 for "${resume.targetRole || 'software engineer'}". ` +
+        `Skills: ${(resume.detectedSkills || []).slice(0, 15).join(', ')}. ` +
+        `Gaps: ${(resume.skillGaps || []).map((g) => g.skill).join(', ')}.`
+    );
+  }
+  if (audit) {
+    parts.push(`Latest repo audit: ${audit.repoName}, quality ${audit.qualityScore}/100 (${Object.entries(audit.metrics || {}).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
+  }
+  return parts.length ? `Context about this user (use only if relevant):\n${parts.join('\n')}` : '';
+}
+
 export const initSocketServer = (httpServer) => {
   io = new Server(httpServer, {
-    cors: {
-      origin: process.env.CORS_ORIGIN || '*',
-      credentials: true,
-    },
-    pingTimeout: 60000,
-    pingInterval: 25000,
+    cors: { origin: config.corsOrigin.split(',').map((o) => o.trim()), credentials: true },
   });
 
-  // Register JWT Auth Middleware
   io.use(socketAuthMiddleware);
 
   io.on('connection', (socket) => {
     const userId = socket.user._id.toString();
-    const userRoom = `user_${userId}`;
+    socket.join(`user_${userId}`);
 
-    // Join personal user room for targeted notifications
-    socket.join(userRoom);
-    logger.info(`🔌 Socket Connected: [${socket.id}] - User: ${socket.user.name} (${userId})`);
+    const history = [];
+    const sentAt = [];
+    let busy = false;
+    let abort = null;
 
-    // Acknowledge connection
-    socket.emit('connected_status', {
-      connected: true,
-      socketId: socket.id,
-      user: {
-        id: userId,
-        name: socket.user.name,
-      },
-      serverTime: new Date().toISOString(),
-    });
+    socket.emit('connected_status', { connected: true, aiConfigured: isLLMConfigured() });
 
-    // 1. Join Room Event
-    socket.on('join_room', (roomId) => {
-      socket.join(roomId);
-      logger.info(`Socket [${socket.id}] joined room: ${roomId}`);
-      socket.emit('room_joined', { roomId, status: 'SUCCESS' });
-    });
+    socket.on('send_chat_message', async (payload) => {
+      const message = String(payload?.message || '').trim().slice(0, MAX_MESSAGE_LENGTH);
+      if (!message) return;
 
-    // 2. Real-Time AI Chat Streaming Event
-    socket.on('send_chat_message', async (data) => {
-      const { roomId = 'global_ai_chat', message } = data;
+      if (!isLLMConfigured()) {
+        socket.emit('ai_error', { message: 'AI chat is not configured on the server (missing LLM_API_KEY).' });
+        return;
+      }
+      if (busy) {
+        socket.emit('ai_error', { message: 'Please wait for the current answer to finish.' });
+        return;
+      }
+      const now = Date.now();
+      while (sentAt.length && now - sentAt[0] > RATE_LIMIT.windowMs) sentAt.shift();
+      if (sentAt.length >= RATE_LIMIT.max) {
+        socket.emit('ai_error', { message: 'Too many messages. Wait a minute and try again.' });
+        return;
+      }
+      sentAt.push(now);
 
-      // Broadcast user message to room
-      const userMessagePayload = {
-        id: `msg_${Date.now()}`,
-        sender: socket.user.name,
-        senderId: userId,
-        message,
-        timestamp: new Date().toISOString(),
-      };
-      io.to(roomId).emit('receive_chat_message', userMessagePayload);
+      busy = true;
+      abort = new AbortController();
+      history.push({ role: 'user', content: message });
 
-      // Simulate streaming AI response chunks in real-time
-      const aiResponseText = `I have analyzed your query "${message}". Based on AIDevHub's architecture, I recommend breaking this into microservices with Redis caching.`;
-      const chunks = aiResponseText.split(' ');
-
-      let fullAiText = '';
-      for (let i = 0; i < chunks.length; i++) {
-        await new Promise((res) => setTimeout(res, 50));
-        fullAiText += chunks[i] + ' ';
-        socket.emit('ai_stream_chunk', {
-          roomId,
-          chunk: chunks[i] + ' ',
-          fullText: fullAiText,
-          isComplete: i === chunks.length - 1,
+      try {
+        const context = await userContext(socket.user._id);
+        const messages = [
+          { role: 'system', content: SYSTEM_PROMPT + (context ? `\n\n${context}` : '') },
+          ...history.slice(-MAX_HISTORY),
+        ];
+        const reply = await streamChatCompletion({
+          messages,
+          signal: abort.signal,
+          onToken: (chunk) => socket.emit('ai_stream_chunk', { chunk, isComplete: false }),
         });
+        history.push({ role: 'assistant', content: reply });
+        socket.emit('ai_stream_chunk', { chunk: '', isComplete: true });
+      } catch (error) {
+        history.pop(); // drop the unanswered question
+        logger.warn(`AI chat error for user ${userId}: ${error.message}`);
+        socket.emit('ai_error', { message: error.message || 'The AI request failed.' });
+      } finally {
+        busy = false;
+        abort = null;
       }
     });
 
-    // 3. Live Typing Indicator Event
-    socket.on('typing', (data) => {
-      const { roomId = 'global_ai_chat', isTyping } = data;
-      socket.to(roomId).emit('user_typing', {
-        userId,
-        userName: socket.user.name,
-        isTyping,
-      });
+    socket.on('stop_generation', () => abort?.abort());
+
+    socket.on('clear_chat', () => {
+      history.length = 0;
     });
 
-    // 4. Disconnect Event
-    socket.on('disconnect', (reason) => {
-      logger.info(`🔌 Socket Disconnected: [${socket.id}] - Reason: ${reason}`);
-    });
+    socket.on('disconnect', () => abort?.abort());
   });
 
   return io;
 };
 
-/**
- * Returns active Socket.IO server instance
- */
 export const getIo = () => {
-  if (!io) {
-    throw new Error('Socket.IO Server has not been initialized!');
-  }
+  if (!io) throw new Error('Socket.IO server has not been initialized.');
   return io;
 };
 
-/**
- * Triggers live real-time notification to a specific user
- * 
- * @param {String} userId - Recipient User ID
- * @param {Object} notification - Notification payload object
- */
+/** Pushes a notification to every open tab of one user. */
 export const sendLiveNotification = (userId, notification) => {
   if (io) {
-    const userRoom = `user_${userId}`;
-    io.to(userRoom).emit('notification_event', {
-      ...notification,
-      receivedAt: new Date().toISOString(),
-    });
-    logger.info(`🔔 Live WebSocket Notification pushed to room [${userRoom}]`);
+    io.to(`user_${userId}`).emit('notification_event', { ...notification, receivedAt: new Date().toISOString() });
   }
 };
