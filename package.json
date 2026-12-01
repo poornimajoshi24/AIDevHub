@@ -1,17 +1,18 @@
 {
   "name": "aidevhub-monorepo",
   "version": "1.0.0",
-  "description": "AIDevHub Monorepo - Unified Single-Port React & Express Application",
+  "description": "AIDevHub: resume review, GitHub repository audits and an AI assistant for student developers",
   "main": "Backend/server.js",
   "type": "module",
   "scripts": {
-    "build:frontend": "npm run build --prefix Frontend",
     "install:all": "npm install --prefix Frontend && npm install --prefix Backend",
-    "start": "npm run build:frontend && node Backend/server.js",
-    "dev": "npm run build:frontend && node Backend/server.js",
+    "build": "npm run build --prefix Frontend",
+    "start": "npm run build --prefix Frontend && node Backend/server.js",
     "dev:backend": "npm run dev --prefix Backend",
-    "dev:frontend": "npm run dev --prefix Frontend"
+    "dev:frontend": "npm run dev --prefix Frontend",
+    "test": "npm test --prefix Backend",
+    "start:prod": "node Backend/server.js"
   },
-  "author": "AIDevHub Team",
+  "author": "Poornima Joshi",
   "license": "ISC"
 }
