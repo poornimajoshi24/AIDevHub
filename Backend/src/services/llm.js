@@ -1,0 +1,130 @@
+import { config } from '../config/env.js';
+import { ApiError } from '../utils/ApiError.js';
+
+/**
+ * Minimal client for any OpenAI-compatible Chat Completions API
+ * (Groq, OpenAI, OpenRouter, a local Ollama server, ...).
+ * Uses Node's built-in fetch, so there is no SDK dependency.
+ */
+
+export const isLLMConfigured = () => Boolean(config.llm.apiKey);
+
+export const llmInfo = () => ({ configured: isLLMConfigured(), model: config.llm.model });
+
+function assertConfigured() {
+  if (!isLLMConfigured()) {
+    throw new ApiError(503, 'AI features are not configured. Set LLM_API_KEY in Backend/.env (see README).');
+  }
+}
+
+async function post(body, signal) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), config.llm.timeoutMs);
+  if (signal) signal.addEventListener('abort', () => controller.abort(), { once: true });
+
+  let response;
+  try {
+    response = await fetch(`${config.llm.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.llm.apiKey}`,
+      },
+      body: JSON.stringify({ model: config.llm.model, ...body }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    clearTimeout(timeout);
+    const reason = error.name === 'AbortError' ? 'timed out' : error.message;
+    throw new ApiError(502, `AI provider request failed: ${reason}`);
+  }
+
+  if (!response.ok) {
+    clearTimeout(timeout);
+    const text = await response.text().catch(() => '');
+    const status = response.status === 429 ? 429 : 502;
+    throw new ApiError(status, `AI provider returned ${response.status}: ${text.slice(0, 200)}`);
+  }
+  return { response, done: () => clearTimeout(timeout) };
+}
+
+/** Returns the assistant's reply as a string. */
+export async function chatCompletion({ messages, temperature = 0.2, json = false, maxTokens = 2000 }) {
+  assertConfigured();
+  const { response, done } = await post({
+    messages,
+    temperature,
+    max_tokens: maxTokens,
+    ...(json ? { response_format: { type: 'json_object' } } : {}),
+  });
+  try {
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string') throw new ApiError(502, 'AI provider returned an empty response.');
+    return content;
+  } finally {
+    done();
+  }
+}
+
+/** Asks for JSON and parses it. Throws a 502 if the model did not return valid JSON. */
+export async function chatCompletionJSON(options) {
+  const text = await chatCompletion({ ...options, json: true });
+  return parseJsonResponse(text);
+}
+
+/**
+ * Streams the reply, calling onToken(text) for each chunk. Resolves with the full text.
+ */
+export async function streamChatCompletion({ messages, onToken, temperature = 0.4, maxTokens = 1500, signal }) {
+  assertConfigured();
+  const { response, done } = await post({ messages, temperature, max_tokens: maxTokens, stream: true }, signal);
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let full = '';
+  try {
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === '[DONE]') return full;
+        try {
+          const token = JSON.parse(payload)?.choices?.[0]?.delta?.content;
+          if (token) {
+            full += token;
+            onToken(token);
+          }
+        } catch {
+          // Ignore keep-alive or partial lines.
+        }
+      }
+    }
+    return full;
+  } finally {
+    done();
+  }
+}
+
+/** Parses JSON from a model reply, tolerating ```json fences or extra text around it. */
+export function parseJsonResponse(text) {
+  const cleaned = String(text).replace(/```(?:json)?/gi, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        // fall through
+      }
+    }
+    throw new ApiError(502, 'AI provider returned malformed JSON. Please try again.');
+  }
+}

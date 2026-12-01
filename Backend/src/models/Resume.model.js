@@ -1,32 +1,19 @@
 import mongoose, { Schema } from 'mongoose';
 
+// Only the analysis is stored; the uploaded file itself is never saved.
 const resumeSchema = new Schema(
   {
-    user: {
-      type: Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-      index: true,
-    },
-    fileName: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    fileUrl: {
-      type: String,
-      default: '',
-    },
-    overallScore: {
-      type: Number,
-      default: 0,
-      min: 0,
-      max: 100,
-    },
+    user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    fileName: { type: String, required: true, trim: true },
+    targetRole: { type: String, default: '', trim: true },
+    usedJobDescription: { type: Boolean, default: false },
+    model: { type: String, default: '' },
+    summary: { type: String, default: '' },
+    overallScore: { type: Number, default: 0, min: 0, max: 100 },
     atsScore: {
       score: { type: Number, default: 0 },
-      grade: { type: String, default: 'B' },
-      status: { type: String, default: 'Analyzed' },
+      grade: { type: String, default: 'F' },
+      status: { type: String, default: '' },
       keywordsFound: [{ type: String }],
       keywordsMissing: [{ type: String }],
     },
@@ -47,17 +34,30 @@ const resumeSchema = new Schema(
     tips: [
       {
         category: { type: String },
-        type: { type: String, enum: ['critical', 'warning', 'suggestion'], default: 'warning' },
+        type: { type: String, enum: ['critical', 'warning', 'suggestion'], default: 'suggestion' },
         text: { type: String },
       },
     ],
+    signals: {
+      wordCount: Number,
+      hasEmail: Boolean,
+      hasPhone: Boolean,
+      hasLinkedIn: Boolean,
+      hasGithub: Boolean,
+      sections: {
+        experience: Boolean,
+        education: Boolean,
+        projects: Boolean,
+        skills: Boolean,
+      },
+      bulletCount: Number,
+      quantifiedBullets: Number,
+      actionVerbBullets: Number,
+    },
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-// Compound index for querying user's latest resumes efficiently
 resumeSchema.index({ user: 1, createdAt: -1 });
 
 export const Resume = mongoose.model('Resume', resumeSchema);
