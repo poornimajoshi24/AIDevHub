@@ -28,7 +28,7 @@ const baseData = (overrides = {}) => ({
   ],
   readme: `# Demo\n${'Explains things. '.repeat(120)}\n## Getting started\nnpm install\n![screenshot](a.png)`,
   commits: Array.from({ length: 20 }, (_, i) => ({ commit: { message: `Add feature number ${i}`, author: { date: '2026-11-02T10:00:00Z' } }, author: { login: 'a' } })),
-  packageJson: { scripts: { test: 'jest' } },
+  packageJsons: [{ scripts: { test: 'jest' } }],
   fetchedFiles: [{ path: 'src/app.js', content: 'const x = 1;' }],
   ...overrides,
 });
@@ -99,4 +99,9 @@ test('normalizeReview drops suggestions for files the model was not shown', () =
   expect(out.suggestions[0]).toMatchObject({ title: 'Invented', severity: 'High', file: '' });
   expect(out.suggestions[1]).toMatchObject({ title: 'Real', severity: 'Low', file: 'src/app.js' });
   expect(out.fileNotes).toEqual({ 'src/app.js': 'fine' });
+});
+
+test('finds the test script in a monorepo sub-folder package.json', () => {
+  const result = computeChecks(baseData({ packageJsons: [{ scripts: { start: 'node .' } }, { scripts: { test: 'jest' } }] }));
+  expect(result.checks.find((c) => c.label === 'Defines a test script').passed).toBe(true);
 });

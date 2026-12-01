@@ -86,7 +86,7 @@ const daysSince = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / 86400
  * Rule-based checks. Every point comes from something visible in the repository,
  * so each score can be explained.
  */
-export function computeChecks({ meta, files, readme, commits, packageJson, fetchedFiles }) {
+export function computeChecks({ meta, files, readme, commits, packageJsons = [], fetchedFiles }) {
   const paths = files.map((f) => f.path);
   const has = (re) => paths.some((p) => re.test(p));
   const codeFiles = files.filter((f) => f.type === 'blob' && CODE_EXTENSIONS.test(f.path) && !SKIP_PATH.test(f.path));
@@ -114,7 +114,9 @@ export function computeChecks({ meta, files, readme, commits, packageJson, fetch
     {
       category: 'testing',
       label: 'Defines a test script',
-      passed: Boolean(packageJson?.scripts?.test && !/no test specified/.test(packageJson.scripts.test)) || has(/(pytest\.ini|conftest\.py|tox\.ini|pom\.xml|go\.mod)$/),
+      passed:
+        packageJsons.some((p) => p?.scripts?.test && !/no test specified/.test(p.scripts.test)) ||
+        has(/(pytest\.ini|conftest\.py|tox\.ini|pom\.xml|go\.mod)$/),
       weight: 1,
     },
 
@@ -145,7 +147,7 @@ export function computeChecks({ meta, files, readme, commits, packageJson, fetch
       weight: 3,
       detail: secretHits.length ? `Possible secrets in: ${secretHits.join(', ')}` : `${fetchedFiles.length} files scanned`,
     },
-    { category: 'security', label: 'Dependency lockfile committed', passed: !packageJson || has(/(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/), weight: 1 },
+    { category: 'security', label: 'Dependency lockfile committed', passed: packageJsons.length === 0 || has(/(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/), weight: 1 },
   ];
 
   const metrics = {};
@@ -197,14 +199,23 @@ export async function collectRepoData(repoInput) {
 
   const files = (tree?.tree || []).map(({ path, type, size }) => ({ path, type, size: size || 0 }));
 
-  let packageJson = null;
-  if (files.some((f) => f.path === 'package.json')) {
-    try {
-      packageJson = JSON.parse(await gh(`${base}/contents/package.json`, { raw: true }));
-    } catch {
-      packageJson = null;
-    }
-  }
+  // Root package.json plus up to two in sub-folders (monorepos such as frontend/ + backend/).
+  const manifestPaths = files
+    .filter((f) => /(^|\/)package\.json$/.test(f.path) && !SKIP_PATH.test(f.path) && f.path.split('/').length <= 3)
+    .map((f) => f.path)
+    .sort((a, b) => a.split('/').length - b.split('/').length)
+    .slice(0, 3);
+  const packageJsons = (
+    await Promise.all(
+      manifestPaths.map(async (p) => {
+        try {
+          return JSON.parse(await gh(`${base}/contents/${p.split('/').map(encodeURIComponent).join('/')}`, { raw: true }));
+        } catch {
+          return null;
+        }
+      })
+    )
+  ).filter(Boolean);
 
   const fetchedFiles = await Promise.all(
     pickFilesForReview(files).map(async (f) => ({
@@ -227,7 +238,7 @@ export async function collectRepoData(repoInput) {
     truncated: Boolean(tree?.truncated),
     readme,
     commits,
-    packageJson,
+    packageJsons,
     fetchedFiles,
     languageBreakdown,
   };
