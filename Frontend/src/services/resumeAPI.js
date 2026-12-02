@@ -1,59 +1,24 @@
 import { apiRequest } from './apiClient.js';
 
-const mapResume = (resume) => {
-  if (!resume) return null;
-
-  return {
-    id: resume._id || resume.id,
-    fileName: resume.fileName,
-    fileUrl: resume.fileUrl,
-    parsedAt: resume.createdAt
-      ? new Date(resume.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    overallScore: resume.overallScore,
-    atsScore: resume.atsScore,
-    breakdown: resume.breakdown,
-    detectedSkills: resume.detectedSkills || [],
-    skillGaps: resume.skillGaps || [],
-    tips: (resume.tips || []).map((tip, index) => ({
-      id: tip.id || index + 1,
-      category: tip.category,
-      type: tip.type,
-      text: tip.text,
-    })),
-  };
-};
+const withId = (doc) => (doc ? { ...doc, id: doc._id || doc.id } : null);
 
 export const resumeAPI = {
-  analyzeResume: async (file) => {
-    if (!file) {
-      throw new Error('Please upload a resume file to analyze.');
-    }
-
+  /** Uploads a resume and returns the stored analysis. */
+  analyze: async (file, { targetRole = '', jobDescription = '' } = {}) => {
     const formData = new FormData();
     formData.append('resume', file);
-    formData.append('fileName', file.name);
-
-    const response = await apiRequest('/api/v1/resumes/upload', {
-      method: 'POST',
-      body: formData,
-    });
-
-    return mapResume(response.data?.resume);
+    formData.append('targetRole', targetRole);
+    formData.append('jobDescription', jobDescription);
+    const response = await apiRequest('/api/v1/resumes/upload', { method: 'POST', body: formData });
+    return withId(response.data?.resume);
   },
 
-  listResumes: async ({ page = 1, limit = 10, search = '', sort = '-createdAt' } = {}) => {
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: String(limit),
-      sort,
-    });
-    if (search) params.set('search', search);
-
-    const response = await apiRequest(`/api/v1/resumes?${params.toString()}`);
-    return {
-      resumes: (response.data?.resumes || []).map(mapResume),
-      pagination: response.data?.pagination,
-    };
+  list: async ({ page = 1, limit = 10 } = {}) => {
+    const response = await apiRequest(`/api/v1/resumes?page=${page}&limit=${limit}&sort=-createdAt`);
+    return { items: (response.data?.resumes || []).map(withId), pagination: response.data?.pagination };
   },
+
+  get: async (id) => withId((await apiRequest(`/api/v1/resumes/${id}`)).data?.resume),
+
+  remove: (id) => apiRequest(`/api/v1/resumes/${id}`, { method: 'DELETE' }),
 };

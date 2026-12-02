@@ -1,0 +1,24 @@
+# Local production-like setup: MongoDB + Redis + the app on http://localhost:5001
+# Secrets come from Backend/.env (copy Backend/.env.example first).
+services:
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+  redis:
+    image: redis:7-alpine
+  app:
+    build: .
+    ports:
+      - "5001:5001"
+    env_file: Backend/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/aidevhub
+      REDIS_URI: redis://redis:6379
+      REDIS_HOST: redis
+      CORS_ORIGIN: http://localhost:5001
+    depends_on:
+      - mongo
+      - redis
+volumes:
+  mongo-data:

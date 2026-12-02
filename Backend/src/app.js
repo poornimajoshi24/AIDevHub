@@ -1,4 +1,5 @@
 import express from 'express';
+import { config } from './config/env.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -37,7 +38,7 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      const allowed = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+      const allowed = config.corsOrigin
         .split(',')
         .map((value) => value.trim())
         .filter(Boolean);

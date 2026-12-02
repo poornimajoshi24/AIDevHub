@@ -1,29 +1,17 @@
 import { apiRequest } from './apiClient.js';
 
-const ROLE_LABELS = {
-  developer: 'Developer',
-  senior_engineer: 'Senior Engineer',
-  staff_architect: 'Staff Architect',
-  admin: 'Admin',
-};
-
-/**
- * Maps backend User document into the shape expected by UI components.
- */
+/** Maps the backend User document into the shape the UI uses. */
 export const formatUser = (user) => {
   if (!user) return null;
-
   return {
     id: user._id || user.id,
     name: user.name,
     email: user.email,
-    avatar: user.avatar,
-    role: ROLE_LABELS[user.role] || user.role,
+    role: user.role,
     githubUsername: user.githubUsername || '',
     joinedDate: user.createdAt
-      ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
       : '',
-    tier: user.tier || 'Pro AI Architect',
   };
 };
 
@@ -73,6 +61,11 @@ export const authAPI = {
     } catch {
       return null;
     }
+  },
+
+  updateProfile: async (updates) => {
+    const response = await apiRequest('/api/v1/auth/me', { method: 'PATCH', body: updates });
+    return formatUser(response.data?.user);
   },
 
   refreshToken: async () => {

@@ -5,6 +5,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { User } from '../models/User.model.js';
 import { addEmailToQueue } from '../queues/email.queue.js';
+import { config } from '../config/env.js';
 
 /**
  * Generates Access and Refresh Tokens for User & saves Refresh Token to DB
@@ -38,10 +39,17 @@ const cookieOptions = {
  * POST /api/v1/auth/register
  */
 export const registerUser = AsyncHandler(async (req, res) => {
-  const { name, email, password, role } = req.body;
+  // The role is never taken from the request body; otherwise anyone could register as admin.
+  const { name, email, password } = req.body;
 
-  if ([name, email, password].some((field) => !field || field.trim() === '')) {
+  if ([name, email, password].some((field) => typeof field !== 'string' || field.trim() === '')) {
     throw new ApiError(400, 'All fields (name, email, password) are required.');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new ApiError(400, 'Please enter a valid email address.');
+  }
+  if (password.length < 8) {
+    throw new ApiError(400, 'Password must be at least 8 characters long.');
   }
 
   const existingUser = await User.findOne({ email: email.toLowerCase() });
@@ -53,7 +61,6 @@ export const registerUser = AsyncHandler(async (req, res) => {
     name,
     email: email.toLowerCase(),
     password,
-    role: role || 'senior_engineer',
   });
 
   const createdUser = await User.findById(user._id);
@@ -77,7 +84,7 @@ export const registerUser = AsyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         201,
-        { user: createdUser, accessToken, refreshToken },
+        { user: createdUser },
         'User registered and authenticated successfully.'
       )
     );
@@ -113,7 +120,7 @@ export const loginUser = AsyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         200,
-        { user: loggedInUser, accessToken, refreshToken },
+        { user: loggedInUser },
         'User logged in successfully.'
       )
     );
@@ -123,11 +130,7 @@ export const loginUser = AsyncHandler(async (req, res) => {
  * POST /api/v1/auth/logout
  */
 export const logoutUser = AsyncHandler(async (req, res) => {
-  await User.findByIdAndUpdate(
-    req.user._id,
-    { $unset: { refreshToken: 1 } },
-    { new: true }
-  );
+  await User.updateOne({ _id: req.user._id }, { $unset: { refreshToken: 1 } });
 
   return res
     .status(200)
@@ -150,7 +153,7 @@ export const refreshAccessToken = AsyncHandler(async (req, res) => {
   try {
     decodedToken = jwt.verify(
       incomingRefreshToken,
-      process.env.REFRESH_TOKEN_SECRET || 'aidevhub_refresh_secret_key_2026_super_secure'
+      config.jwt.refreshSecret
     );
   } catch {
     throw new ApiError(401, 'Refresh token is expired or invalid.');
@@ -170,7 +173,7 @@ export const refreshAccessToken = AsyncHandler(async (req, res) => {
     .json(
       new ApiResponse(
         200,
-        { accessToken, refreshToken: newRefreshToken },
+        {},
         'Access token refreshed successfully.'
       )
     );
@@ -183,6 +186,29 @@ export const getCurrentUser = AsyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(new ApiResponse(200, { user: req.user }, 'Current user profile fetched successfully.'));
+});
+
+/**
+ * PATCH /api/v1/auth/me  { name?, githubUsername? }
+ */
+export const updateProfile = AsyncHandler(async (req, res) => {
+  const updates = {};
+  if (typeof req.body?.name === 'string') {
+    const name = req.body.name.trim();
+    if (!name || name.length > 80) throw new ApiError(400, 'Name must be 1-80 characters.');
+    updates.name = name;
+  }
+  if (typeof req.body?.githubUsername === 'string') {
+    const username = req.body.githubUsername.trim().replace(/^@/, '');
+    if (username && !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/.test(username)) {
+      throw new ApiError(400, 'That is not a valid GitHub username.');
+    }
+    updates.githubUsername = username;
+  }
+
+  await User.updateOne({ _id: req.user._id }, { $set: updates });
+  const user = await User.findById(req.user._id);
+  return res.status(200).json(new ApiResponse(200, { user }, 'Profile updated.'));
 });
 
 /**

@@ -1,6 +1,7 @@
 import { AsyncHandler } from '../utils/AsyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { ApiError } from '../utils/ApiError.js';
+import { llmInfo } from '../services/llm.js';
 
 /**
  * Health Check Controller
@@ -12,7 +13,7 @@ export const getHealthStatus = AsyncHandler(async (req, res) => {
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString(),
     uptime: `${Math.floor(process.uptime())}s`,
-    memoryUsage: process.memoryUsage(),
+    ai: llmInfo(),
   };
 
   return res
