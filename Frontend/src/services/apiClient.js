@@ -19,15 +19,24 @@ export async function apiRequest(path, options = {}) {
   const { body, headers = {}, ...rest } = options;
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    headers: {
-      ...(isFormData || body == null ? {} : { 'Content-Type': 'application/json' }),
-      ...headers,
-    },
-    body: body == null || isFormData ? body : JSON.stringify(body),
-    ...rest,
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers: {
+        ...(isFormData || body == null ? {} : { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: body == null || isFormData ? body : JSON.stringify(body),
+      ...rest,
+    });
+  } catch {
+    // The request never got a response: offline, or the server is starting up / restarting.
+    throw new ApiClientError(
+      'Could not reach the server. It may be starting up (this can take up to a minute on the free plan). Please try again.',
+      0
+    );
+  }
 
   let payload = null;
   try {

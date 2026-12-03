@@ -11,6 +11,14 @@ export const isLLMConfigured = () => Boolean(config.llm.apiKey);
 
 export const llmInfo = () => ({ configured: isLLMConfigured(), model: config.llm.model });
 
+/**
+ * gpt-oss models "think" before answering, and those reasoning tokens count towards max_tokens.
+ * Low effort keeps answers fast and leaves room for the actual reply.
+ */
+function reasoningOptions() {
+  return /gpt-oss/i.test(config.llm.model) ? { reasoning_effort: 'low' } : {};
+}
+
 function assertConfigured() {
   if (!isLLMConfigured()) {
     throw new ApiError(503, 'AI features are not configured. Set LLM_API_KEY in Backend/.env (see README).');
@@ -30,7 +38,7 @@ async function post(body, signal) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${config.llm.apiKey}`,
       },
-      body: JSON.stringify({ model: config.llm.model, ...body }),
+      body: JSON.stringify({ model: config.llm.model, ...reasoningOptions(), ...body }),
       signal: controller.signal,
     });
   } catch (error) {
@@ -42,6 +50,12 @@ async function post(body, signal) {
   if (!response.ok) {
     clearTimeout(timeout);
     const text = await response.text().catch(() => '');
+    if (/model_not_found|does not exist or you do not have access/i.test(text)) {
+      throw new ApiError(
+        502,
+        `The AI model "${config.llm.model}" is not available for this API key. Set LLM_MODEL to a model listed by your provider (see README).`
+      );
+    }
     const status = response.status === 429 ? 429 : 502;
     throw new ApiError(status, `AI provider returned ${response.status}: ${text.slice(0, 200)}`);
   }
@@ -49,7 +63,7 @@ async function post(body, signal) {
 }
 
 /** Returns the assistant's reply as a string. */
-export async function chatCompletion({ messages, temperature = 0.2, json = false, maxTokens = 2000 }) {
+export async function chatCompletion({ messages, temperature = 0.2, json = false, maxTokens = 4000 }) {
   assertConfigured();
   const { response, done } = await post({
     messages,
@@ -76,7 +90,7 @@ export async function chatCompletionJSON(options) {
 /**
  * Streams the reply, calling onToken(text) for each chunk. Resolves with the full text.
  */
-export async function streamChatCompletion({ messages, onToken, temperature = 0.4, maxTokens = 1500, signal }) {
+export async function streamChatCompletion({ messages, onToken, temperature = 0.4, maxTokens = 3000, signal }) {
   assertConfigured();
   const { response, done } = await post({ messages, temperature, max_tokens: maxTokens, stream: true }, signal);
 

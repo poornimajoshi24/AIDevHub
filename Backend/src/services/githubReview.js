@@ -97,6 +97,6 @@ export function normalizeReview(raw, allowedFiles) {
 /** Returns null when no LLM is configured, so audits still work with checks only. */
 export async function reviewRepository(data, checks, complete = chatCompletionJSON) {
   if (complete === chatCompletionJSON && !isLLMConfigured()) return null;
-  const raw = await complete({ messages: buildReviewMessages(data, checks), temperature: 0.2, maxTokens: 2500 });
+  const raw = await complete({ messages: buildReviewMessages(data, checks), temperature: 0.2, maxTokens: 5000 });
   return normalizeReview(raw, data.fetchedFiles.map((f) => f.path));
 }

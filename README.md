@@ -65,7 +65,7 @@ Without `LLM_API_KEY` the app still runs: repository audits work with checks onl
 | `MONGODB_URI` | in production | MongoDB connection string |
 | `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET` | in production | random strings, 32+ characters |
 | `LLM_API_KEY` | for AI features | key for the LLM provider |
-| `LLM_BASE_URL`, `LLM_MODEL` | no | defaults to Groq and `llama-3.3-70b-versatile` |
+| `LLM_BASE_URL`, `LLM_MODEL` | no | defaults to Groq and `openai/gpt-oss-120b` (must be a model your key can use, see [Groq models](https://console.groq.com/docs/models)) |
 | `GITHUB_TOKEN` | no | raises the GitHub API limit from 60 to 5,000 requests/hour |
 | `CORS_ORIGIN` | no | allowed frontend origins, comma-separated |
 

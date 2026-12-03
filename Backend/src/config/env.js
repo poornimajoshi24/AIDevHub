@@ -39,7 +39,8 @@ export const config = {
   llm: {
     apiKey: process.env.LLM_API_KEY || '',
     baseUrl: (process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/$/, ''),
-    model: process.env.LLM_MODEL || 'llama-3.3-70b-versatile',
+    // openai/gpt-oss-120b is available on Groq's free developer plan (llama-3.3-70b-versatile no longer is).
+    model: process.env.LLM_MODEL || 'openai/gpt-oss-120b',
     timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || 60000,
   },
 

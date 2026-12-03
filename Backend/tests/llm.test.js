@@ -39,3 +39,10 @@ test('streamChatCompletion parses server-sent events', async () => {
   expect(tokens).toEqual(['Hel', 'lo']);
   expect(full).toBe('Hello');
 });
+
+test('a missing model gets a clear message that names LLM_MODEL', async () => {
+  mock.on('https://llm.test/', () =>
+    textResponse('{"error":{"message":"The model `x` does not exist or you do not have access to it.","code":"model_not_found"}}', 404)
+  );
+  await expect(chatCompletionJSON({ messages: [] })).rejects.toThrow(/LLM_MODEL/);
+});
