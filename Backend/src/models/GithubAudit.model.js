@@ -43,6 +43,7 @@ const githubAuditSchema = new Schema(
 
     // AI review (empty when no LLM is configured).
     aiReviewed: { type: Boolean, default: false },
+    aiError: { type: String, default: '' },
     model: { type: String, default: '' },
     summary: { type: String, default: '' },
     strengths: [{ type: String }],

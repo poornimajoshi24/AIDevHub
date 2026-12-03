@@ -46,3 +46,17 @@ test('a missing model gets a clear message that names LLM_MODEL', async () => {
   );
   await expect(chatCompletionJSON({ messages: [] })).rejects.toThrow(/LLM_MODEL/);
 });
+
+test('retries without JSON mode when the provider rejects its own JSON', async () => {
+  let calls = 0;
+  mock.on('https://llm.test/', (u, options) => {
+    calls += 1;
+    const body = JSON.parse(options.body);
+    if (body.response_format) {
+      return textResponse('{"error":{"message":"Failed to generate JSON.","code":"json_validate_failed"}}', 400);
+    }
+    return llmResponse('Here is the review:\n{"summary":"ok"}');
+  });
+  await expect(chatCompletionJSON({ messages: [] })).resolves.toEqual({ summary: 'ok' });
+  expect(calls).toBe(2);
+});

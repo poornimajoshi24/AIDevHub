@@ -205,7 +205,15 @@ function AuditReport({ id }) {
         </>
       ) : (
         <section className="border-b border-line py-8">
-          <Alert tone="info">This audit ran without an AI code review because no AI provider is configured on the server. All checks below are complete.</Alert>
+          {a.aiError ? (
+            <Alert tone="warn">
+              The AI code review failed this time, so this report has the checks only. Run the audit again to retry.
+            </Alert>
+          ) : (
+            <Alert tone="info">
+              This audit ran without an AI code review because no AI provider is configured on the server. All checks below are complete.
+            </Alert>
+          )}
         </section>
       )}
 
