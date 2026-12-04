@@ -79,7 +79,7 @@ app.use(morgan(':method :url :status :res[content-length] - :response-time ms', 
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // 4. API Routes (Auth rate limiter applied specifically to login & register)
-for (const path of ['login', 'register', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification']) {
+for (const path of ['login', 'register', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification', 'change-password']) {
   app.use(`/api/v1/auth/${path}`, authRateLimiter);
 }
 

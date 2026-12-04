@@ -36,6 +36,11 @@ export function PublicLayout() {
         <a className="underline underline-offset-2 hover:text-ink" href="https://github.com/poornimajoshi24/AIDevHub">
           Source code on GitHub
         </a>
+        .{' '}
+        <a className="underline underline-offset-2 hover:text-ink" href="/api-docs">
+          API documentation
+        </a>
+        .
       </footer>
     </div>
   );

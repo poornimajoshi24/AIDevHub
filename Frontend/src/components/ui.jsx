@@ -6,12 +6,14 @@ export function Button({ variant = 'primary', size = 'md', loading = false, clas
   return (
     <button
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
         size === 'sm' ? 'h-8 px-3 text-sm' : 'h-10 px-4 text-sm',
         variant === 'primary' && 'bg-accent text-white hover:bg-accent-hover',
         variant === 'secondary' && 'border border-line bg-paper text-ink hover:bg-surface',
         variant === 'ghost' && 'text-muted hover:bg-surface hover:text-ink',
         variant === 'danger' && 'text-fail hover:bg-fail-soft',
+        variant === 'danger-outline' && 'border border-fail/40 bg-paper text-fail hover:bg-fail-soft',
+        variant === 'danger-solid' && 'bg-fail text-white hover:bg-fail/90',
         className
       )}
       disabled={loading || props.disabled}
