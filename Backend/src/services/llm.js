@@ -57,7 +57,7 @@ async function post(body, signal) {
       );
     }
     const status = response.status === 429 ? 429 : 502;
-    throw new ApiError(status, `AI provider returned ${response.status}: ${text.slice(0, 200)}`);
+    throw new ApiError(status, `AI provider returned ${response.status}: ${text.slice(0, 300)}`);
   }
   return { response, done: () => clearTimeout(timeout) };
 }
@@ -81,10 +81,19 @@ export async function chatCompletion({ messages, temperature = 0.2, json = false
   }
 }
 
-/** Asks for JSON and parses it. Throws a 502 if the model did not return valid JSON. */
+/**
+ * Asks for JSON and parses it. Some models occasionally fail the provider's strict JSON mode
+ * (Groq answers 400 json_validate_failed), so we retry once without it; every prompt already
+ * asks for JSON only, and parseJsonResponse tolerates text around the object.
+ */
 export async function chatCompletionJSON(options) {
-  const text = await chatCompletion({ ...options, json: true });
-  return parseJsonResponse(text);
+  try {
+    return parseJsonResponse(await chatCompletion({ ...options, json: true }));
+  } catch (error) {
+    const retryable = /json_validate_failed|malformed JSON/i.test(error.message);
+    if (!retryable) throw error;
+    return parseJsonResponse(await chatCompletion({ ...options, json: false }));
+  }
 }
 
 /**

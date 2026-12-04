@@ -99,6 +99,16 @@ describe('GitHub audit API', () => {
     expect(a.contributions.find((d) => d.day === 'Mon').count).toBe(1);
   });
 
+  test('still saves the checks when the AI review fails', async () => {
+    mockGitHub();
+    mock.on('https://llm.test/', () => new Response('upstream down', { status: 500 }));
+    const res = await request(app).post('/api/v1/github/audit').set('Cookie', cookie).send({ repoUrl: 'octo/demo' });
+    expect(res.statusCode).toBe(201);
+    expect(res.body.data.audit.aiReviewed).toBe(false);
+    expect(res.body.data.audit.aiError).toMatch(/AI provider returned 500/);
+    expect(res.body.data.audit.checks.length).toBeGreaterThan(15);
+  });
+
   test('returns 404 for repositories that do not exist', async () => {
     mock.on('https://gh.test/', () => jsonResponse({ message: 'Not Found' }, 404));
     const res = await request(app).post('/api/v1/github/audit').set('Cookie', cookie).send({ repoUrl: 'octo/missing' });

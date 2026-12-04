@@ -6,6 +6,7 @@ import { clearUserCache } from '../middlewares/cache.middleware.js';
 import { collectRepoData, computeChecks, weekdayActivity } from '../services/githubRepo.js';
 import { reviewRepository } from '../services/githubReview.js';
 import { llmInfo } from '../services/llm.js';
+import { logger } from '../config/logger.js';
 
 /**
  * POST /api/v1/github/audit  { repoUrl }
@@ -15,7 +16,15 @@ import { llmInfo } from '../services/llm.js';
 export const auditRepository = AsyncHandler(async (req, res) => {
   const data = await collectRepoData(req.body?.repoUrl);
   const checks = computeChecks(data);
-  const review = await reviewRepository(data, checks);
+  // The checks never depend on the AI; if the review fails, save the audit without it.
+  let review = null;
+  let aiError = '';
+  try {
+    review = await reviewRepository(data, checks);
+  } catch (error) {
+    aiError = error.message || 'The AI review failed.';
+    logger.warn(`AI review failed for ${data.meta.full_name}: ${aiError}`);
+  }
 
   const audit = await GithubAudit.create({
     user: req.user._id,
@@ -37,6 +46,7 @@ export const auditRepository = AsyncHandler(async (req, res) => {
     metrics: checks.metrics,
     checks: checks.checks,
     aiReviewed: Boolean(review),
+    aiError: aiError.slice(0, 300),
     model: review ? llmInfo().model : '',
     summary: review?.summary || '',
     strengths: review?.strengths || [],
