@@ -29,6 +29,13 @@ React (Vite) ──HTTP──▶ Express API ──▶ MongoDB (users, analyses)
 ### Assistant (`Backend/src/socket/socketServer.js`)
 Socket.IO connection authenticated with the same HttpOnly JWT cookie. Replies stream token by token from the LLM. History is kept per connection (last 12 messages), messages are rate-limited (15/minute) and generation can be stopped.
 
+### Accounts
+- Sign-up checks the email format and password strength (8+ characters, a letter and a number), then emails a 6-digit code. Features stay locked until the code is entered.
+- Codes are stored hashed, expire after 10 minutes, lock after 5 wrong tries and can be resent once a minute.
+- Forgot password sends a code to the inbox; resetting signs out every other session.
+- Login uses one message for an unknown email and a wrong password, so the form cannot be used to find out who has an account.
+- Sessions refresh automatically; each refresh token can be used only once.
+
 ### Security notes
 - JWTs are only stored in HttpOnly cookies, never returned in JSON bodies. JWT secrets are required in production.
 - The role is never taken from the registration request (no self-registration as admin).
@@ -38,7 +45,7 @@ Socket.IO connection authenticated with the same HttpOnly JWT cookie. Replies st
 ## Tech stack
 **Frontend:** React 18, React Router, Tailwind CSS, Socket.IO client, react-markdown
 **Backend:** Node.js, Express, MongoDB/Mongoose, Socket.IO, JWT, Multer, unpdf, mammoth, Winston, optional Redis (cache and BullMQ email queue, with in-memory fallback)
-**Testing:** Jest, Supertest, mongodb-memory-server (50 tests)
+**Testing:** Jest, Supertest, mongodb-memory-server (68 tests)
 **DevOps:** Docker, docker-compose, GitHub Actions
 
 ## Running locally
@@ -68,6 +75,7 @@ Without `LLM_API_KEY` the app still runs: repository audits work with checks onl
 | `LLM_BASE_URL`, `LLM_MODEL` | no | defaults to Groq and `openai/gpt-oss-120b` (must be a model your key can use, see [Groq models](https://console.groq.com/docs/models)) |
 | `GITHUB_TOKEN` | no | raises the GitHub API limit from 60 to 5,000 requests/hour |
 | `CORS_ORIGIN` | no | allowed frontend origins, comma-separated |
+| `BREVO_API_KEY`, `EMAIL_FROM` | for email | sends verification and password-reset codes over HTTPS (works on Render's free plan, which blocks SMTP). Without them, accounts are verified automatically |
 
 ### Docker
 ```bash
@@ -81,7 +89,7 @@ docker compose up --build              # http://localhost:5001
 cd Backend && npm test
 ```
 
-50 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end. The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
+68 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end. The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
 
 ## Project structure
 ```

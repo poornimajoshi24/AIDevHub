@@ -53,3 +53,14 @@ export const restrictTo = (...allowedRoles) => {
     next();
   };
 };
+
+/**
+ * Blocks features until the user has verified their email address
+ * (only enforced when the server can send email; otherwise accounts are verified on creation).
+ */
+export const requireVerified = (req, res, next) => {
+  if (!req.user?.isVerified) {
+    return next(new ApiError(403, 'Verify your email address to use this feature.'));
+  }
+  return next();
+};

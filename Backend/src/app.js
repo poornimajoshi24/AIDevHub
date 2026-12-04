@@ -30,6 +30,10 @@ const frontendDistPath = path.resolve(__dirname, '../../Frontend/dist');
 const app = express();
 
 // 1. Global Security & Performance Middlewares
+// Render (and most hosts) put a proxy in front of the app. Without this, every visitor
+// appears to have the proxy's IP and they all share one rate limit.
+if (config.isProduction) app.set('trust proxy', 1);
+
 app.use(
   helmet({
     contentSecurityPolicy: false,
@@ -65,8 +69,8 @@ app.use(cookieParser());
 // NoSQL Query Injection Protection (Strips $ and . from req.body/params/query)
 app.use(mongoSanitize());
 
-// Global Rate Limiter (100 req / 15m)
-app.use(globalRateLimiter);
+// Rate limiting applies to the API only (static files are not counted)
+app.use('/api', globalRateLimiter);
 
 // 2. HTTP Request Logger (Morgan -> Winston Stream)
 app.use(morgan(':method :url :status :res[content-length] - :response-time ms', { stream: morganStream }));
@@ -75,8 +79,9 @@ app.use(morgan(':method :url :status :res[content-length] - :response-time ms', 
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // 4. API Routes (Auth rate limiter applied specifically to login & register)
-app.use('/api/v1/auth/login', authRateLimiter);
-app.use('/api/v1/auth/register', authRateLimiter);
+for (const path of ['login', 'register', 'forgot-password', 'reset-password', 'verify-email', 'resend-verification']) {
+  app.use(`/api/v1/auth/${path}`, authRateLimiter);
+}
 
 app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);

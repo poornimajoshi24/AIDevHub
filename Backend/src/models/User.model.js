@@ -40,16 +40,18 @@ const userSchema = new Schema(
     },
     isVerified: {
       type: Boolean,
-      default: true,
+      default: false,
+    },
+    // One active 6-digit code at a time, for email verification or password reset (stored hashed).
+    emailCode: {
+      hash: { type: String, select: false },
+      purpose: { type: String, enum: ['verify', 'reset'], select: false },
+      expiresAt: { type: Date, select: false },
+      attempts: { type: Number, default: 0, select: false },
+      sentAt: { type: Date, select: false },
     },
     refreshToken: {
       type: String,
-    },
-    resetPasswordToken: {
-      type: String,
-    },
-    resetPasswordExpire: {
-      type: Date,
     },
   },
   {
@@ -108,17 +110,31 @@ userSchema.methods.generateRefreshToken = function () {
 /**
  * Custom Instance Method: Generates SHA256 hashed temporary reset token
  */
-userSchema.methods.getResetPasswordToken = function () {
-  const resetToken = crypto.randomBytes(20).toString('hex');
+const hashCode = (code) => crypto.createHash('sha256').update(String(code)).digest('hex');
+export const CODE_TTL_MS = 10 * 60 * 1000;
+export const CODE_MAX_ATTEMPTS = 5;
+export const CODE_RESEND_COOLDOWN_MS = 60 * 1000;
 
-  this.resetPasswordToken = crypto
-    .createHash('sha256')
-    .update(resetToken)
-    .digest('hex');
+/** Creates a new 6-digit code, replacing any previous one. Caller must save the user. */
+userSchema.methods.createEmailCode = function (purpose) {
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  this.emailCode = { hash: hashCode(code), purpose, expiresAt: new Date(Date.now() + CODE_TTL_MS), attempts: 0, sentAt: new Date() };
+  return code;
+};
 
-  this.resetPasswordExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
-
-  return resetToken;
+/** Returns 'ok', 'invalid', 'expired' or 'locked'. Counts failed attempts. Caller must save the user. */
+userSchema.methods.checkEmailCode = function (purpose, code) {
+  const c = this.emailCode || {};
+  if (!c.hash || c.purpose !== purpose || !c.expiresAt || c.expiresAt.getTime() < Date.now()) return 'expired';
+  if ((c.attempts || 0) >= CODE_MAX_ATTEMPTS) return 'locked';
+  const given = Buffer.from(hashCode(String(code || '').trim()));
+  const expected = Buffer.from(c.hash);
+  if (given.length === expected.length && crypto.timingSafeEqual(given, expected)) {
+    this.emailCode = undefined;
+    return 'ok';
+  }
+  this.emailCode.attempts = (c.attempts || 0) + 1;
+  return 'invalid';
 };
 
 // Never send secrets to the client, even by accident.
@@ -126,8 +142,7 @@ userSchema.set('toJSON', {
   transform: (doc, ret) => {
     delete ret.password;
     delete ret.refreshToken;
-    delete ret.resetPasswordToken;
-    delete ret.resetPasswordExpire;
+    delete ret.emailCode;
     delete ret.__v;
     return ret;
   },

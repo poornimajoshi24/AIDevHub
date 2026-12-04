@@ -4,7 +4,7 @@ import { PublicLayout } from '../layouts/PublicLayout';
 import { AppLayout } from '../layouts/AppLayout';
 import ProtectedRoute from './ProtectedRoute';
 import Landing from '../pages/Landing';
-import { Login, Signup } from '../pages/Auth';
+import { Login, Signup, VerifyEmail, ForgotPassword } from '../pages/Auth';
 import Dashboard from '../pages/Dashboard';
 import ResumeReview from '../pages/ResumeReview';
 import RepoAudit from '../pages/RepoAudit';
@@ -18,6 +18,8 @@ export function AppRoutes() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
       </Route>
 
       <Route

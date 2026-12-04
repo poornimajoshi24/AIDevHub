@@ -1,33 +1,11 @@
 import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 import { AsyncHandler } from '../utils/AsyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
-import { User } from '../models/User.model.js';
-import { addEmailToQueue } from '../queues/email.queue.js';
+import { User, CODE_RESEND_COOLDOWN_MS } from '../models/User.model.js';
 import { config } from '../config/env.js';
+import { isEmailConfigured, sendCodeEmail } from '../services/email.js';
 
-/**
- * Generates Access and Refresh Tokens for User & saves Refresh Token to DB
- */
-const generateAccessAndRefreshTokens = async (userId) => {
-  try {
-    const user = await User.findById(userId);
-    const accessToken = user.generateAccessToken();
-    const refreshToken = user.generateRefreshToken();
-
-    user.refreshToken = refreshToken;
-    await user.save({ validateBeforeSave: false });
-
-    return { accessToken, refreshToken };
-  } catch (error) {
-    throw new ApiError(500, 'Something went wrong while generating security tokens.');
-  }
-};
-
-/**
- * Cookie options for HttpOnly secure JWT delivery
- */
 const cookieOptions = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
@@ -35,95 +13,179 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
 };
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
+
+/** Returns an error message, or '' if the password is acceptable. */
+export function passwordProblem(password) {
+  if (typeof password !== 'string' || password.length < 8) return 'Password must be at least 8 characters long.';
+  if (password.length > 128) return 'Password must be at most 128 characters long.';
+  if (!/[a-zA-Z]/.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
+  return '';
+}
+
+const generateAccessAndRefreshTokens = async (userId) => {
+  const user = await User.findById(userId);
+  const accessToken = user.generateAccessToken();
+  const refreshToken = user.generateRefreshToken();
+  user.refreshToken = refreshToken;
+  await user.save({ validateBeforeSave: false });
+  return { accessToken, refreshToken };
+};
+
+const sendSession = async (res, status, userId, message, extra = {}) => {
+  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(userId);
+  const user = await User.findById(userId);
+  return res
+    .status(status)
+    .cookie('accessToken', accessToken, cookieOptions)
+    .cookie('refreshToken', refreshToken, cookieOptions)
+    .json(new ApiResponse(status, { user, ...extra }, message));
+};
+
+const CODE_ERRORS = {
+  invalid: 'That code is not correct. Check the email and try again.',
+  expired: 'That code has expired. Request a new one.',
+  locked: 'Too many wrong attempts. Request a new code.',
+};
+
 /**
- * POST /api/v1/auth/register
+ * POST /api/v1/auth/register  { name, email, password }
+ * When email is configured the account starts unverified and a 6-digit code is emailed.
  */
 export const registerUser = AsyncHandler(async (req, res) => {
   // The role is never taken from the request body; otherwise anyone could register as admin.
-  const { name, email, password } = req.body;
+  const { name, password } = req.body;
+  const email = normalizeEmail(req.body.email);
 
-  if ([name, email, password].some((field) => typeof field !== 'string' || field.trim() === '')) {
-    throw new ApiError(400, 'All fields (name, email, password) are required.');
+  if (typeof name !== 'string' || !name.trim() || !email || !password) {
+    throw new ApiError(400, 'Name, email and password are required.');
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    throw new ApiError(400, 'Please enter a valid email address.');
-  }
-  if (password.length < 8) {
-    throw new ApiError(400, 'Password must be at least 8 characters long.');
-  }
+  if (name.trim().length > 80) throw new ApiError(400, 'Name must be at most 80 characters.');
+  if (!EMAIL_RE.test(email)) throw new ApiError(400, 'Please enter a valid email address.');
+  const problem = passwordProblem(password);
+  if (problem) throw new ApiError(400, problem);
 
-  const existingUser = await User.findOne({ email: email.toLowerCase() });
-  if (existingUser) {
-    throw new ApiError(409, 'User with this email already exists.');
+  if (await User.exists({ email })) {
+    throw new ApiError(409, 'An account with this email already exists. Log in instead, or reset your password if you forgot it.');
   }
 
-  const user = await User.create({
-    name,
-    email: email.toLowerCase(),
-    password,
+  const verificationRequired = isEmailConfigured();
+  const user = await User.create({ name: name.trim(), email, password, isVerified: !verificationRequired });
+
+  if (verificationRequired) {
+    const code = user.createEmailCode('verify');
+    await user.save({ validateBeforeSave: false });
+    try {
+      await sendCodeEmail({ to: email, name: user.name, code, purpose: 'verify' });
+    } catch {
+      // The account exists; the user can press "Resend code" on the next screen.
+    }
+  }
+
+  return sendSession(res, 201, user._id, verificationRequired ? 'Account created. Check your email for a code.' : 'Account created.', {
+    verificationRequired,
   });
-
-  const createdUser = await User.findById(user._id);
-  if (!createdUser) {
-    throw new ApiError(500, 'User registration failed.');
-  }
-
-  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(createdUser._id);
-
-  // Offload Welcome Email job to BullMQ queue (< 5ms)
-  addEmailToQueue({
-    to: createdUser.email,
-    subject: 'Welcome to AIDevHub!',
-    message: `Hello ${createdUser.name}, welcome to AIDevHub! Your AI-powered developer platform account is ready.`,
-  });
-
-  return res
-    .status(201)
-    .cookie('accessToken', accessToken, cookieOptions)
-    .cookie('refreshToken', refreshToken, cookieOptions)
-    .json(
-      new ApiResponse(
-        201,
-        { user: createdUser },
-        'User registered and authenticated successfully.'
-      )
-    );
 });
 
 /**
- * POST /api/v1/auth/login
+ * POST /api/v1/auth/login  { email, password }
+ * One message for unknown email and wrong password, so the form cannot be used to find accounts.
  */
 export const loginUser = AsyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  const email = normalizeEmail(req.body.email);
+  const { password } = req.body;
+  if (!email || !password) throw new ApiError(400, 'Email and password are required.');
 
-  if (!email || !password) {
-    throw new ApiError(400, 'Email and password are required.');
+  const user = await User.findOne({ email }).select('+password');
+  if (!user || !(await user.isPasswordCorrect(password))) {
+    throw new ApiError(401, 'Email or password is incorrect.');
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
-  if (!user) {
-    throw new ApiError(404, 'User does not exist with this email.');
+  return sendSession(res, 200, user._id, 'Logged in.');
+});
+
+/**
+ * POST /api/v1/auth/verify-email  { code }   (logged in)
+ */
+export const verifyEmail = AsyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('+emailCode.hash +emailCode.purpose +emailCode.expiresAt +emailCode.attempts');
+  if (user.isVerified) return res.status(200).json(new ApiResponse(200, { user }, 'Email already verified.'));
+
+  const result = user.checkEmailCode('verify', req.body?.code);
+  if (result === 'ok') user.isVerified = true;
+  await user.save({ validateBeforeSave: false });
+  if (result !== 'ok') throw new ApiError(400, CODE_ERRORS[result]);
+
+  return res.status(200).json(new ApiResponse(200, { user }, 'Email verified.'));
+});
+
+/**
+ * POST /api/v1/auth/resend-verification   (logged in)
+ */
+export const resendVerification = AsyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('+emailCode.sentAt');
+  if (user.isVerified) return res.status(200).json(new ApiResponse(200, {}, 'Email already verified.'));
+
+  const wait = user.emailCode?.sentAt ? CODE_RESEND_COOLDOWN_MS - (Date.now() - user.emailCode.sentAt.getTime()) : 0;
+  if (wait > 0) throw new ApiError(429, `Please wait ${Math.ceil(wait / 1000)} seconds before requesting another code.`);
+
+  const code = user.createEmailCode('verify');
+  await user.save({ validateBeforeSave: false });
+  await sendCodeEmail({ to: user.email, name: user.name, code, purpose: 'verify' });
+  return res.status(200).json(new ApiResponse(200, {}, `We sent a new code to ${user.email}.`));
+});
+
+/**
+ * POST /api/v1/auth/forgot-password  { email }
+ * Always answers the same way, whether or not the account exists.
+ */
+export const forgotPassword = AsyncHandler(async (req, res) => {
+  if (!isEmailConfigured()) {
+    throw new ApiError(503, 'Password reset by email is not set up on this server yet.');
+  }
+  const email = normalizeEmail(req.body.email);
+  if (!EMAIL_RE.test(email)) throw new ApiError(400, 'Please enter a valid email address.');
+
+  const user = await User.findOne({ email }).select('+emailCode.sentAt +emailCode.purpose');
+  const recentlySent =
+    user?.emailCode?.purpose === 'reset' && user.emailCode.sentAt && Date.now() - user.emailCode.sentAt.getTime() < CODE_RESEND_COOLDOWN_MS;
+
+  if (user && !recentlySent) {
+    const code = user.createEmailCode('reset');
+    await user.save({ validateBeforeSave: false });
+    await sendCodeEmail({ to: email, name: user.name, code, purpose: 'reset' });
   }
 
-  const isPasswordValid = await user.isPasswordCorrect(password);
-  if (!isPasswordValid) {
-    throw new ApiError(401, 'Invalid user credentials.');
+  return res.status(200).json(new ApiResponse(200, {}, 'If an account exists for this email, we sent a 6-digit code to it.'));
+});
+
+/**
+ * POST /api/v1/auth/reset-password  { email, code, password }
+ * Signs out every other session and logs this one in.
+ */
+export const resetPassword = AsyncHandler(async (req, res) => {
+  const email = normalizeEmail(req.body.email);
+  const { code, password } = req.body;
+  const problem = passwordProblem(password);
+  if (problem) throw new ApiError(400, problem);
+
+  const user = await User.findOne({ email }).select('+password +emailCode.hash +emailCode.purpose +emailCode.expiresAt +emailCode.attempts');
+  if (!user) throw new ApiError(400, CODE_ERRORS.invalid);
+
+  const result = user.checkEmailCode('reset', code);
+  if (result !== 'ok') {
+    await user.save({ validateBeforeSave: false });
+    throw new ApiError(400, CODE_ERRORS[result]);
   }
 
-  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user._id);
-  const loggedInUser = await User.findById(user._id);
+  user.password = password;
+  user.isVerified = true; // they just proved they can read this inbox
+  user.refreshToken = undefined;
+  await user.save();
 
-  return res
-    .status(200)
-    .cookie('accessToken', accessToken, cookieOptions)
-    .cookie('refreshToken', refreshToken, cookieOptions)
-    .json(
-      new ApiResponse(
-        200,
-        { user: loggedInUser },
-        'User logged in successfully.'
-      )
-    );
+  return sendSession(res, 200, user._id, 'Password changed. You are logged in.');
 });
 
 /**
@@ -131,30 +193,24 @@ export const loginUser = AsyncHandler(async (req, res) => {
  */
 export const logoutUser = AsyncHandler(async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { $unset: { refreshToken: 1 } });
-
   return res
     .status(200)
     .clearCookie('accessToken', cookieOptions)
     .clearCookie('refreshToken', cookieOptions)
-    .json(new ApiResponse(200, {}, 'User logged out successfully.'));
+    .json(new ApiResponse(200, {}, 'Logged out.'));
 });
 
 /**
  * POST /api/v1/auth/refresh-token
+ * Rotates the refresh token: each one can be used once.
  */
 export const refreshAccessToken = AsyncHandler(async (req, res) => {
   const incomingRefreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
-
-  if (!incomingRefreshToken) {
-    throw new ApiError(401, 'Unauthorized request: Missing refresh token.');
-  }
+  if (!incomingRefreshToken) throw new ApiError(401, 'Unauthorized request: Missing refresh token.');
 
   let decodedToken;
   try {
-    decodedToken = jwt.verify(
-      incomingRefreshToken,
-      config.jwt.refreshSecret
-    );
+    decodedToken = jwt.verify(incomingRefreshToken, config.jwt.refreshSecret);
   } catch {
     throw new ApiError(401, 'Refresh token is expired or invalid.');
   }
@@ -164,28 +220,19 @@ export const refreshAccessToken = AsyncHandler(async (req, res) => {
     throw new ApiError(401, 'Refresh token is expired or invalid.');
   }
 
-  const { accessToken, refreshToken: newRefreshToken } = await generateAccessAndRefreshTokens(user._id);
-
+  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user._id);
   return res
     .status(200)
     .cookie('accessToken', accessToken, cookieOptions)
-    .cookie('refreshToken', newRefreshToken, cookieOptions)
-    .json(
-      new ApiResponse(
-        200,
-        {},
-        'Access token refreshed successfully.'
-      )
-    );
+    .cookie('refreshToken', refreshToken, cookieOptions)
+    .json(new ApiResponse(200, {}, 'Access token refreshed.'));
 });
 
 /**
  * GET /api/v1/auth/me
  */
 export const getCurrentUser = AsyncHandler(async (req, res) => {
-  return res
-    .status(200)
-    .json(new ApiResponse(200, { user: req.user }, 'Current user profile fetched successfully.'));
+  return res.status(200).json(new ApiResponse(200, { user: req.user, emailEnabled: isEmailConfigured() }, 'Current user.'));
 });
 
 /**
@@ -209,87 +256,4 @@ export const updateProfile = AsyncHandler(async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { $set: updates });
   const user = await User.findById(req.user._id);
   return res.status(200).json(new ApiResponse(200, { user }, 'Profile updated.'));
-});
-
-/**
- * POST /api/v1/auth/forgot-password
- * Offloads password reset email to BullMQ background queue (< 5ms)
- */
-export const forgotPassword = AsyncHandler(async (req, res) => {
-  const { email } = req.body;
-  if (!email) {
-    throw new ApiError(400, 'Please provide an email address.');
-  }
-
-  const user = await User.findOne({ email: email.toLowerCase() });
-  if (!user) {
-    throw new ApiError(404, 'No account found with this email address.');
-  }
-
-  const resetToken = user.getResetPasswordToken();
-  await user.save({ validateBeforeSave: false });
-
-  const resetUrl = `${req.protocol}://${req.get('host')}/reset-password/${resetToken}`;
-
-  // Offload Password Reset Email job to BullMQ queue (< 5ms)
-  addEmailToQueue({
-    to: user.email,
-    subject: 'AIDevHub - Password Reset Request',
-    message: `You requested a password reset. Please click this link: ${resetUrl}`,
-  });
-
-  return res
-    .status(200)
-    .json(
-      new ApiResponse(
-        200,
-        { resetTokenSent: true },
-        'Password reset link generated and enqueued to background queue successfully.'
-      )
-    );
-});
-
-/**
- * POST /api/v1/auth/reset-password/:token
- */
-export const resetPassword = AsyncHandler(async (req, res) => {
-  const { token } = req.params;
-  const { password } = req.body;
-
-  if (!password || password.length < 8) {
-    throw new ApiError(400, 'New password must be at least 8 characters long.');
-  }
-
-  const resetPasswordToken = crypto
-    .createHash('sha256')
-    .update(token)
-    .digest('hex');
-
-  const user = await User.findOne({
-    resetPasswordToken,
-    resetPasswordExpire: { $gt: Date.now() },
-  }).select('+password');
-
-  if (!user) {
-    throw new ApiError(400, 'Password reset token is invalid or has expired.');
-  }
-
-  user.password = password;
-  user.resetPasswordToken = undefined;
-  user.resetPasswordExpire = undefined;
-  await user.save();
-
-  const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user._id);
-
-  return res
-    .status(200)
-    .cookie('accessToken', accessToken, cookieOptions)
-    .cookie('refreshToken', refreshToken, cookieOptions)
-    .json(
-      new ApiResponse(
-        200,
-        { accessToken, refreshToken },
-        'Password reset successful. User re-authenticated.'
-      )
-    );
 });

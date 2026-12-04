@@ -44,6 +44,16 @@ export const config = {
     timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || 60000,
   },
 
+  // Email: Brevo's HTTP API works on Render's free plan (it blocks SMTP ports).
+  // SMTP is supported for local development or paid hosting.
+  // With neither configured, email verification is switched off and new accounts are verified automatically.
+  email: {
+    brevoApiKey: process.env.BREVO_API_KEY || '',
+    smtpHost: process.env.SMTP_HOST || '',
+    from: process.env.EMAIL_FROM || process.env.SMTP_FROM || '',
+    fromName: process.env.EMAIL_FROM_NAME || 'AIDevHub',
+  },
+
   github: {
     // Optional. Without a token GitHub allows 60 API requests per hour per IP.
     token: process.env.GITHUB_TOKEN || '',

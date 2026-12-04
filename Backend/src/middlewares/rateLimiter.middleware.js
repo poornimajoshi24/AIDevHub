@@ -6,7 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
  */
 export const globalRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per window
+  max: 300, // Limit each IP to 300 API requests per window
   standardHeaders: true, // Return rate limit info in `RateLimit-*` headers
   legacyHeaders: false,
   handler: (req, res, next) => {
@@ -19,7 +19,8 @@ export const globalRateLimiter = rateLimit({
  */
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Allow up to 10 attempts per 15m window
+  max: 20, // Allow up to 20 attempts per 15m window
+  skip: () => process.env.NODE_ENV === 'test', // the test suite signs in many times
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req, res, next) => {

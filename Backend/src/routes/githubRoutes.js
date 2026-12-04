@@ -5,12 +5,12 @@ import {
   getGithubAuditById,
   deleteGithubAudit,
 } from '../controllers/githubController.js';
-import { verifyJWT } from '../middlewares/auth.middleware.js';
+import { verifyJWT, requireVerified } from '../middlewares/auth.middleware.js';
 import { cacheMiddleware } from '../middlewares/cache.middleware.js';
 
 const router = Router();
 
-router.use(verifyJWT);
+router.use(verifyJWT, requireVerified);
 
 // POST /api/v1/github/audit
 router.post('/audit', auditRepository);

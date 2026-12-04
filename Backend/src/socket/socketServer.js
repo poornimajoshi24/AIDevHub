@@ -31,8 +31,9 @@ const socketAuthMiddleware = async (socket, next) => {
     if (!token) return next(new Error('unauthorized'));
 
     const decoded = jwt.verify(token, config.jwt.accessSecret);
-    const user = await User.findById(decoded?._id).select('_id name');
+    const user = await User.findById(decoded?._id).select('_id name isVerified');
     if (!user) return next(new Error('unauthorized'));
+    if (!user.isVerified) return next(new Error('unverified'));
 
     socket.user = user;
     return next();

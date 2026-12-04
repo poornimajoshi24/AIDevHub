@@ -9,6 +9,7 @@ export const formatUser = (user) => {
     email: user.email,
     role: user.role,
     githubUsername: user.githubUsername || '',
+    isVerified: user.isVerified !== false,
     joinedDate: user.createdAt
       ? new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
       : '',
@@ -65,6 +66,20 @@ export const authAPI = {
 
   updateProfile: async (updates) => {
     const response = await apiRequest('/api/v1/auth/me', { method: 'PATCH', body: updates });
+    return formatUser(response.data?.user);
+  },
+
+  verifyEmail: async (code) => {
+    const response = await apiRequest('/api/v1/auth/verify-email', { method: 'POST', body: { code: code.trim() } });
+    return formatUser(response.data?.user);
+  },
+
+  resendVerification: async () => (await apiRequest('/api/v1/auth/resend-verification', { method: 'POST' })).message,
+
+  forgotPassword: async (email) => (await apiRequest('/api/v1/auth/forgot-password', { method: 'POST', body: { email } })).message,
+
+  resetPassword: async ({ email, code, password }) => {
+    const response = await apiRequest('/api/v1/auth/reset-password', { method: 'POST', body: { email, code: code.trim(), password } });
     return formatUser(response.data?.user);
   },
 

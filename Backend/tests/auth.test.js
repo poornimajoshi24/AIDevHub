@@ -37,14 +37,35 @@ describe('Auth API', () => {
     expect(badEmail.statusCode).toBe(400);
   });
 
-  test('rejects duplicate email', async () => {
-    const res = await request(app).post('/api/v1/auth/register').send(testUser);
+  test('rejects a duplicate email with a helpful message', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({ ...testUser, email: testUser.email.toUpperCase() });
     expect(res.statusCode).toBe(409);
+    expect(res.body.message).toMatch(/already exists/);
   });
 
-  test('rejects a wrong password', async () => {
-    const res = await request(app).post('/api/v1/auth/login').send({ email: testUser.email, password: 'wrong-password' });
-    expect(res.statusCode).toBe(401);
+  test('rejects a wrong password and an unknown email with the same message', async () => {
+    const wrong = await request(app).post('/api/v1/auth/login').send({ email: testUser.email, password: 'wrong-password1' });
+    const unknown = await request(app).post('/api/v1/auth/login').send({ email: 'nobody@example.com', password: 'wrong-password1' });
+    expect(wrong.statusCode).toBe(401);
+    expect(unknown.statusCode).toBe(401);
+    expect(wrong.body.message).toBe(unknown.body.message);
+  });
+
+  test('accepts the email in any letter case', async () => {
+    const res = await request(app).post('/api/v1/auth/login').send({ email: `  ${testUser.email.toUpperCase()} `, password: testUser.password });
+    expect(res.statusCode).toBe(200);
+  });
+
+  test('requires a letter and a number in the password', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({ name: 'A', email: `p${Date.now()}@ex.com`, password: 'onlyletters' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.message).toMatch(/letter and one number/);
+  });
+
+  test('without an email provider, accounts are verified automatically', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({ name: 'Auto', email: `auto.${Date.now()}@example.com`, password: 'CorrectHorse42' });
+    expect(res.body.data.verificationRequired).toBe(false);
+    expect(res.body.data.user.isVerified).toBe(true);
   });
 
   test('logs in with the right password', async () => {
