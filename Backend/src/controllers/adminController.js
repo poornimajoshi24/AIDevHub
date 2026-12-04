@@ -6,7 +6,7 @@ import { GithubAudit } from '../models/GithubAudit.model.js';
 
 /**
  * GET /api/v1/admin/stats
- * Protected Admin & Staff Architect Only Endpoint
+ * Admin only: totals for users and analyses
  */
 export const getAdminStats = AsyncHandler(async (req, res) => {
   const [totalUsers, totalResumes, totalGithubAudits] = await Promise.all([
@@ -16,7 +16,6 @@ export const getAdminStats = AsyncHandler(async (req, res) => {
   ]);
 
   const stats = {
-    systemHealth: 'OPERATIONAL',
     metrics: {
       totalUsers,
       totalResumesAnalyzed: totalResumes,
@@ -32,5 +31,5 @@ export const getAdminStats = AsyncHandler(async (req, res) => {
 
   return res
     .status(200)
-    .json(new ApiResponse(200, stats, 'Admin telemetry stats retrieved successfully.'));
+    .json(new ApiResponse(200, stats, 'Admin stats.'));
 });

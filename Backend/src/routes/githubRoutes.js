@@ -7,13 +7,14 @@ import {
 } from '../controllers/githubController.js';
 import { verifyJWT, requireVerified } from '../middlewares/auth.middleware.js';
 import { cacheMiddleware } from '../middlewares/cache.middleware.js';
+import { aiUsageLimiter } from '../middlewares/rateLimiter.middleware.js';
 
 const router = Router();
 
 router.use(verifyJWT, requireVerified);
 
 // POST /api/v1/github/audit
-router.post('/audit', auditRepository);
+router.post('/audit', aiUsageLimiter('repository audits'), auditRepository);
 
 // GET /api/v1/github (Paginated, Filtered, Sorted, & Cached for 5 minutes)
 router.get('/', cacheMiddleware(300), getUserGithubAudits);

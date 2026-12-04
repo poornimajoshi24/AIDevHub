@@ -3,6 +3,9 @@ import { AsyncHandler } from '../utils/AsyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { User, CODE_RESEND_COOLDOWN_MS } from '../models/User.model.js';
+import { Resume } from '../models/Resume.model.js';
+import { GithubAudit } from '../models/GithubAudit.model.js';
+import { clearUserCache } from '../middlewares/cache.middleware.js';
 import { config } from '../config/env.js';
 import { isEmailConfigured, sendCodeEmail } from '../services/email.js';
 
@@ -256,4 +259,44 @@ export const updateProfile = AsyncHandler(async (req, res) => {
   await User.updateOne({ _id: req.user._id }, { $set: updates });
   const user = await User.findById(req.user._id);
   return res.status(200).json(new ApiResponse(200, { user }, 'Profile updated.'));
+});
+
+/**
+ * POST /api/v1/auth/change-password  { currentPassword, newPassword }   (logged in)
+ * Signs out other sessions and issues a fresh one for this device.
+ */
+export const changePassword = AsyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  const user = await User.findById(req.user._id).select('+password');
+  if (!currentPassword || !(await user.isPasswordCorrect(currentPassword))) {
+    throw new ApiError(400, 'Your current password is not correct.');
+  }
+  const problem = passwordProblem(newPassword);
+  if (problem) throw new ApiError(400, problem);
+  if (currentPassword === newPassword) throw new ApiError(400, 'The new password must be different from the current one.');
+
+  user.password = newPassword;
+  user.refreshToken = undefined;
+  await user.save();
+  return sendSession(res, 200, user._id, 'Password changed.');
+});
+
+/**
+ * DELETE /api/v1/auth/me  { password }   (logged in)
+ * Permanently deletes the account and every analysis that belongs to it.
+ */
+export const deleteAccount = AsyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select('+password');
+  if (!req.body?.password || !(await user.isPasswordCorrect(req.body.password))) {
+    throw new ApiError(400, 'Enter your password to confirm.');
+  }
+  await Promise.all([Resume.deleteMany({ user: user._id }), GithubAudit.deleteMany({ user: user._id })]);
+  await User.deleteOne({ _id: user._id });
+  await clearUserCache(user._id);
+
+  return res
+    .status(200)
+    .clearCookie('accessToken', cookieOptions)
+    .clearCookie('refreshToken', cookieOptions)
+    .json(new ApiResponse(200, {}, 'Your account and all its data were deleted.'));
 });

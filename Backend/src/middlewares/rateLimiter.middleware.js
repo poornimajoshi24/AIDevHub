@@ -32,3 +32,20 @@ export const authRateLimiter = rateLimit({
     );
   },
 });
+
+/**
+ * Per-user limit for AI-powered actions, so one account cannot use up the AI provider's quota.
+ * Keyed by user id (these routes are behind verifyJWT).
+ */
+export const aiUsageLimiter = (label, max = 15) =>
+  rateLimit({
+    windowMs: 60 * 60 * 1000, // 1 hour
+    max,
+    keyGenerator: (req) => `${label}:${req.user._id}`,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test' && !process.env.TEST_AI_LIMITS,
+    handler: (req, res, next) => {
+      next(new ApiError(429, `You can run up to ${max} ${label} per hour. Please try again later.`));
+    },
+  });

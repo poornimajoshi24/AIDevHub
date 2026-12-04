@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { AppLayout } from '../layouts/AppLayout';
 import ProtectedRoute from './ProtectedRoute';
@@ -10,6 +10,7 @@ import ResumeReview from '../pages/ResumeReview';
 import RepoAudit from '../pages/RepoAudit';
 import Assistant from '../pages/Assistant';
 import Profile from '../pages/Profile';
+import NotFound from '../pages/NotFound';
 
 export function AppRoutes() {
   return (
@@ -38,7 +39,9 @@ export function AppRoutes() {
         <Route path="/profile" element={<Profile />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route element={<PublicLayout />}>
+        <Route path="*" element={<NotFound />} />
+      </Route>
     </Routes>
   );
 }

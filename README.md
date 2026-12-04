@@ -1,5 +1,7 @@
 # AIDevHub
 
+**Live demo:** https://aidevhub.onrender.com (free hosting: the first load can take up to a minute while the server wakes up). **API docs:** https://aidevhub.onrender.com/api-docs
+
 A web app that reviews a student developer's **resume** and **GitHub repositories** the way a hiring engineer would, and an **AI assistant** that knows those results.
 
 - **Resume review**: upload a PDF, DOCX or TXT resume and (optionally) the role or job description you are targeting. You get an overall score, keyword matches and gaps, skill gaps for the role, and specific rewrite tips.
@@ -35,6 +37,8 @@ Socket.IO connection authenticated with the same HttpOnly JWT cookie. Replies st
 - Forgot password sends a code to the inbox; resetting signs out every other session.
 - Login uses one message for an unknown email and a wrong password, so the form cannot be used to find out who has an account.
 - Sessions refresh automatically; each refresh token can be used only once.
+- Profile: change password (signs out other devices) and delete the account with all its data.
+- Each user can run at most 15 resume reviews and 15 repository audits per hour, so one account cannot use up the AI quota.
 
 ### Security notes
 - JWTs are only stored in HttpOnly cookies, never returned in JSON bodies. JWT secrets are required in production.
@@ -45,7 +49,7 @@ Socket.IO connection authenticated with the same HttpOnly JWT cookie. Replies st
 ## Tech stack
 **Frontend:** React 18, React Router, Tailwind CSS, Socket.IO client, react-markdown
 **Backend:** Node.js, Express, MongoDB/Mongoose, Socket.IO, JWT, Multer, unpdf, mammoth, Winston, optional Redis (cache and BullMQ email queue, with in-memory fallback)
-**Testing:** Jest, Supertest, mongodb-memory-server (68 tests)
+**Testing:** Jest, Supertest, mongodb-memory-server (73 tests)
 **DevOps:** Docker, docker-compose, GitHub Actions
 
 ## Running locally
@@ -89,7 +93,7 @@ docker compose up --build              # http://localhost:5001
 cd Backend && npm test
 ```
 
-68 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end. The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
+73 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end. The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
 
 ## Project structure
 ```

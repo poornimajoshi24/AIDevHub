@@ -69,6 +69,11 @@ export const authAPI = {
     return formatUser(response.data?.user);
   },
 
+  changePassword: async (currentPassword, newPassword) =>
+    (await apiRequest('/api/v1/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })).message,
+
+  deleteAccount: async (password) => apiRequest('/api/v1/auth/me', { method: 'DELETE', body: { password } }),
+
   verifyEmail: async (code) => {
     const response = await apiRequest('/api/v1/auth/verify-email', { method: 'POST', body: { code: code.trim() } });
     return formatUser(response.data?.user);

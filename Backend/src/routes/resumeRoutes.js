@@ -8,6 +8,7 @@ import {
 import { verifyJWT, requireVerified } from '../middlewares/auth.middleware.js';
 import { upload } from '../middlewares/multer.middleware.js';
 import { cacheMiddleware } from '../middlewares/cache.middleware.js';
+import { aiUsageLimiter } from '../middlewares/rateLimiter.middleware.js';
 
 const router = Router();
 
@@ -15,7 +16,7 @@ const router = Router();
 router.use(verifyJWT, requireVerified);
 
 // POST /api/v1/resumes/upload (File upload via Multer)
-router.post('/upload', upload.single('resume'), uploadAndAnalyzeResume);
+router.post('/upload', aiUsageLimiter('resume reviews'), upload.single('resume'), uploadAndAnalyzeResume);
 
 // GET /api/v1/resumes (Paginated, Filtered, Sorted, & Cached for 5 minutes)
 router.get('/', cacheMiddleware(300), getUserResumes);
