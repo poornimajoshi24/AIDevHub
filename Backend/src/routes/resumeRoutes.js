@@ -5,14 +5,14 @@ import {
   getResumeById,
   deleteResume,
 } from '../controllers/resumeController.js';
-import { verifyJWT } from '../middlewares/auth.middleware.js';
+import { verifyJWT, requireVerified } from '../middlewares/auth.middleware.js';
 import { upload } from '../middlewares/multer.middleware.js';
 import { cacheMiddleware } from '../middlewares/cache.middleware.js';
 
 const router = Router();
 
 // Require verifyJWT for all resume endpoints
-router.use(verifyJWT);
+router.use(verifyJWT, requireVerified);
 
 // POST /api/v1/resumes/upload (File upload via Multer)
 router.post('/upload', upload.single('resume'), uploadAndAnalyzeResume);

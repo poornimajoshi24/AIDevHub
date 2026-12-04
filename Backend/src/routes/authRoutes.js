@@ -8,6 +8,8 @@ import {
   updateProfile,
   forgotPassword,
   resetPassword,
+  verifyEmail,
+  resendVerification,
 } from '../controllers/authController.js';
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 
@@ -18,11 +20,13 @@ router.post('/register', registerUser);
 router.post('/login', loginUser);
 router.post('/refresh-token', refreshAccessToken);
 router.post('/forgot-password', forgotPassword);
-router.post('/reset-password/:token', resetPassword);
+router.post('/reset-password', resetPassword);
 
 // Protected Auth Routes (Require verifyJWT)
 router.post('/logout', verifyJWT, logoutUser);
 router.get('/me', verifyJWT, getCurrentUser);
 router.patch('/me', verifyJWT, updateProfile);
+router.post('/verify-email', verifyJWT, verifyEmail);
+router.post('/resend-verification', verifyJWT, resendVerification);
 
 export default router;
