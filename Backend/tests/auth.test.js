@@ -73,3 +73,31 @@ describe('Auth API', () => {
     expect(res.statusCode).toBe(200);
   });
 });
+
+describe('Session refresh', () => {
+  test('a refresh-token cookie issues new cookies that work for /me', async () => {
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ name: 'Refresher', email: `refresh.${Date.now()}@example.com`, password: 'CorrectHorse42' });
+    const refreshCookie = reg.headers['set-cookie'].find((c) => c.startsWith('refreshToken='));
+
+    const res = await request(app).post('/api/v1/auth/refresh-token').set('Cookie', refreshCookie);
+    expect(res.statusCode).toBe(200);
+    const cookies = res.headers['set-cookie'];
+    expect(cookies.some((c) => c.startsWith('accessToken='))).toBe(true);
+
+    const me = await request(app).get('/api/v1/auth/me').set('Cookie', cookies);
+    expect(me.statusCode).toBe(200);
+  });
+
+  test('an old refresh token cannot be reused after rotation', async () => {
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ name: 'Rotator', email: `rotate.${Date.now()}@example.com`, password: 'CorrectHorse42' });
+    const oldRefresh = reg.headers['set-cookie'].find((c) => c.startsWith('refreshToken='));
+    await new Promise((r) => setTimeout(r, 1100)); // new token gets a different iat
+    await request(app).post('/api/v1/auth/refresh-token').set('Cookie', oldRefresh);
+    const reuse = await request(app).post('/api/v1/auth/refresh-token').set('Cookie', oldRefresh);
+    expect(reuse.statusCode).toBe(401);
+  });
+});
