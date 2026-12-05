@@ -8,6 +8,18 @@ A web app that reviews a student developer's **resume** and **GitHub repositorie
 - **Repository audit**: paste a public GitHub URL. The app reads the repository through the GitHub API, runs 21 rule-based checks (documentation, testing, activity, structure, security) and, if an AI provider is configured, reviews up to six real source files.
 - **Assistant**: a streaming chat for coding, system design and interview questions that can refer to your latest resume and audit.
 
+## Screenshots
+
+The results below are real output from the live site (resume review of a sample resume, audit of [Code-Execution-Visualizer](https://github.com/poornimajoshi24/Code-Execution-Visualizer-react.js)).
+
+| Resume review | Repository audit |
+|---|---|
+| ![Resume review report](docs/screenshots/resume-review.png) | ![Repository audit report](docs/screenshots/repo-audit.png) |
+
+| Landing page | Overview |
+|---|---|
+| ![Landing page](docs/screenshots/landing.png) | ![Overview](docs/screenshots/dashboard.png) |
+
 ## How it works
 
 ```

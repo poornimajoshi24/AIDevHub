@@ -180,7 +180,7 @@ function AuditReport({ id }) {
 
           {a.aiSuggestions?.length > 0 && (
             <section className="border-b border-line py-8">
-              <SectionTitle aside={`${a.aiSuggestions.length} suggestions`}>Code review</SectionTitle>
+              <SectionTitle aside={`${a.aiSuggestions.length} ${a.aiSuggestions.length === 1 ? 'suggestion' : 'suggestions'}`}>Code review</SectionTitle>
               <ol className="flex flex-col gap-6">
                 {a.aiSuggestions.map((s, i) => (
                   <li key={i} className="flex gap-3">
@@ -190,7 +190,9 @@ function AuditReport({ id }) {
                     <div className="min-w-0 max-w-prose">
                       <p className="font-medium">{s.title}</p>
                       {s.file && <p className="font-mono text-xs text-muted">{s.file}</p>}
-                      <p className="mt-1 text-sm">{s.description}</p>
+                      <div className="mt-1 text-sm">
+                        <Markdown>{s.description}</Markdown>
+                      </div>
                       {s.codeSnippet && (
                         <div className="mt-2">
                           <Markdown>{'```\n' + s.codeSnippet + '\n```'}</Markdown>
