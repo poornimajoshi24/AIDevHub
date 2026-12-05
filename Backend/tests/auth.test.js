@@ -116,9 +116,14 @@ describe('Session refresh', () => {
       .post('/api/v1/auth/register')
       .send({ name: 'Rotator', email: `rotate.${Date.now()}@example.com`, password: 'CorrectHorse42' });
     const oldRefresh = reg.headers['set-cookie'].find((c) => c.startsWith('refreshToken='));
-    await new Promise((r) => setTimeout(r, 1100)); // new token gets a different iat
     await request(app).post('/api/v1/auth/refresh-token').set('Cookie', oldRefresh);
     const reuse = await request(app).post('/api/v1/auth/refresh-token').set('Cookie', oldRefresh);
     expect(reuse.statusCode).toBe(401);
   });
+});
+
+test('two refresh tokens issued in the same second are different', async () => {
+  const { User } = await import('../src/models/User.model.js');
+  const user = new User({ name: 'X', email: 'x@example.com', password: 'CorrectHorse42' });
+  expect(user.generateRefreshToken()).not.toBe(user.generateRefreshToken());
 });

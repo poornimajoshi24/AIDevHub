@@ -88,6 +88,7 @@ userSchema.methods.generateAccessToken = function () {
     config.jwt.accessSecret,
     {
       expiresIn: config.jwt.accessExpiry,
+      jwtid: crypto.randomUUID(), // unique even when issued in the same second
     }
   );
 };
@@ -103,6 +104,9 @@ userSchema.methods.generateRefreshToken = function () {
     config.jwt.refreshSecret,
     {
       expiresIn: config.jwt.refreshExpiry,
+      // A random id makes every refresh token unique. Without it, two tokens issued in the same
+      // second were identical, so an old token still matched after rotation or a password change.
+      jwtid: crypto.randomUUID(),
     }
   );
 };
