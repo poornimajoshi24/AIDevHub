@@ -102,10 +102,13 @@ export default function Agent() {
           setRun({ id: event.runId, task: event.task, status: 'running', steps: [], thinking: true, answer: '' });
           break;
         case 'thinking':
-          setRun((r) => r && { ...r, thinking: true });
+          setRun((r) => r && { ...r, thinking: true, waiting: null });
+          break;
+        case 'waiting':
+          setRun((r) => r && { ...r, thinking: true, waiting: event.seconds });
           break;
         case 'tool_call':
-          setRun((r) => r && { ...r, thinking: false, steps: [...r.steps, { id: event.id, name: event.name, args: event.args, state: 'running' }] });
+          setRun((r) => r && { ...r, thinking: false, waiting: null, steps: [...r.steps, { id: event.id, name: event.name, args: event.args, state: 'running' }] });
           break;
         case 'tool_result':
           setRun(
@@ -117,7 +120,7 @@ export default function Agent() {
           );
           break;
         case 'answer':
-          setRun((r) => r && { ...r, thinking: false, answer: event.content });
+          setRun((r) => r && { ...r, thinking: false, waiting: null, answer: event.content });
           break;
         case 'error':
           setError(event.message);
@@ -125,7 +128,7 @@ export default function Agent() {
           setRun((r) => (!r ? r : event.runId ? { ...r, thinking: false } : r.id ? r : null));
           break;
         case 'finished':
-          setRun((r) => r && { ...r, thinking: false, status: event.status, durationMs: event.durationMs });
+          setRun((r) => r && { ...r, thinking: false, waiting: null, status: event.status, durationMs: event.durationMs });
           loadPast();
           if (event.runId) navigate(`/agent/${event.runId}`, { replace: true });
           break;
@@ -407,7 +410,13 @@ function RunView({ run }) {
             <span className="absolute -left-[9px] top-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-line bg-paper text-muted" aria-hidden>
               <Loader2 className="h-3 w-3 animate-spin" />
             </span>
-            <p className="text-sm text-muted">{run.steps.length ? 'Deciding what to do next' : 'Planning the first step'}</p>
+            <p className="text-sm text-muted">
+              {run.waiting
+                ? `Waiting ${run.waiting} s: the AI provider allows only a few requests per minute on the free plan`
+                : run.steps.length
+                  ? 'Deciding what to do next'
+                  : 'Planning the first step'}
+            </p>
           </li>
         )}
         {!run.thinking && run.steps.length === 0 && run.status !== 'running' && (
