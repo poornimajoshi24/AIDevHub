@@ -23,6 +23,10 @@ const tools = [
     title: 'Assistant',
     body: 'Ask about a bug, a design decision or an interview question. The assistant knows your latest resume and repository results.',
   },
+  {
+    title: 'Agent',
+    body: 'Give it a task such as "find the 3 biggest problems in this repo". It fetches the repository, runs the checks and reads the files it needs on its own, and shows every step.',
+  },
 ];
 
 export default function Landing() {
@@ -68,7 +72,7 @@ export default function Landing() {
         </figure>
       </section>
 
-      <section className="grid gap-10 border-t border-line py-14 md:grid-cols-3">
+      <section className="grid gap-10 border-t border-line py-14 sm:grid-cols-2 lg:grid-cols-4">
         {tools.map((t) => (
           <div key={t.title}>
             <h2 className="text-lg font-semibold">{t.title}</h2>

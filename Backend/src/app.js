@@ -21,6 +21,7 @@ import authRouter from './routes/authRoutes.js';
 import adminRouter from './routes/adminRoutes.js';
 import resumeRouter from './routes/resumeRoutes.js';
 import githubRouter from './routes/githubRoutes.js';
+import agentRouter from './routes/agentRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,6 +89,7 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/admin', adminRouter);
 app.use('/api/v1/resumes', resumeRouter);
 app.use('/api/v1/github', githubRouter);
+app.use('/api/v1/agent', agentRouter);
 
 // 5. Serve Frontend Static Production Build Assets
 app.use(express.static(frontendDistPath));

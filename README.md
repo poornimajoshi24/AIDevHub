@@ -2,11 +2,12 @@
 
 **Live demo:** https://aidevhub.onrender.com (free hosting: the first load can take up to a minute while the server wakes up). **API docs:** https://aidevhub.onrender.com/api-docs
 
-A web app that reviews a student developer's **resume** and **GitHub repositories** the way a hiring engineer would, and an **AI assistant** that knows those results.
+A web app that reviews a student developer's **resume** and **GitHub repositories** the way a hiring engineer would, an **AI assistant** that knows those results, and an **agent** that investigates a repository on its own using the same tools.
 
 - **Resume review**: upload a PDF, DOCX or TXT resume and (optionally) the role or job description you are targeting. You get an overall score, keyword matches and gaps, skill gaps for the role, and specific rewrite tips.
 - **Repository audit**: paste a public GitHub URL. The app reads the repository through the GitHub API, runs 21 rule-based checks (documentation, testing, activity, structure, security) and, if an AI provider is configured, reviews up to six real source files.
 - **Assistant**: a streaming chat for coding, system design and interview questions that can refer to your latest resume and audit.
+- **Agent**: give it a task such as "Audit owner/repo and tell me the 3 biggest problems". The model decides which tools to call (fetch the repository, run the checks, list and read files, look up your resume review), one step at a time, and the page shows every step live.
 
 ## Screenshots
 
@@ -19,6 +20,10 @@ The results below are real output from the live site (resume review of a sample 
 | Landing page | Overview |
 |---|---|
 | ![Landing page](docs/screenshots/landing.png) | ![Overview](docs/screenshots/dashboard.png) |
+
+**Agent mode** while it works (each step is a tool call the model chose):
+
+![Agent mode running on the AIDevHub repository](docs/screenshots/agent.png)
 
 ## How it works
 
@@ -42,6 +47,18 @@ React (Vite) ──HTTP──▶ Express API ──▶ MongoDB (users, analyses)
 
 ### Assistant (`Backend/src/socket/socketServer.js`)
 Socket.IO connection authenticated with the same HttpOnly JWT cookie. Replies stream token by token from the LLM. History is kept per connection (last 12 messages), messages are rate-limited (15/minute) and generation can be stopped.
+
+### Agent (`Backend/src/services/agent.js`, `Backend/src/socket/agentHandlers.js`)
+A tool-calling loop built on the OpenAI `tools` format (supported by Groq):
+
+```
+task ──▶ LLM ──tool_calls──▶ run tools ──results──▶ LLM ──▶ … ──▶ answer (no more tool calls)
+```
+
+1. The model gets the task and six tools, which wrap the code the other features already use: `get_repo_overview` and `run_quality_checks` (`githubRepo.js`), `list_files`, `read_file`, `get_my_resume_review` and `list_my_audits` (MongoDB).
+2. Each round, the model either asks for one or more tool calls or answers. Tool results go back as `tool` messages. Errors (unknown tool, invalid JSON arguments, missing file) are returned to the model as results, so it can correct itself instead of crashing the run.
+3. Limits keep it predictable: at most 8 rounds (then it must answer with what it has), 6 file reads per run, 8,000 characters per tool result, 10 runs per user per hour. Repository data is fetched once per run and reused across tools.
+4. Every step is streamed over Socket.IO (`agent_run` → `agent_event`) and the run is saved, so past runs can be reopened (`GET /api/v1/agent/runs`).
 
 ### Accounts
 - Sign-up checks the email format and password strength (8+ characters, a letter and a number), then emails a 6-digit code. Features stay locked until the code is entered.
@@ -105,7 +122,7 @@ docker compose up --build              # http://localhost:5001
 cd Backend && npm test
 ```
 
-73 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end. The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
+86 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end, and the agent (loop order, error recovery, step limit, stop, tool caching, and a full run over Socket.IO with a mocked model that makes tool calls). The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
 
 ## Project structure
 ```
@@ -113,12 +130,12 @@ Backend/
   server.js                 HTTP + Socket.IO entry point
   src/config/               env, database, Redis, logger
   src/controllers/          auth, resumes, GitHub audits, health, admin
-  src/services/             llm, resumeText, resumeAnalyzer, githubRepo, githubReview
-  src/socket/               chat server
-  src/models/               User, Resume, GithubAudit
+  src/services/             llm, resumeText, resumeAnalyzer, githubRepo, githubReview, agent
+  src/socket/               chat server, agent events
+  src/models/               User, Resume, GithubAudit, AgentRun
   tests/                    Jest unit + integration tests
 Frontend/
-  src/pages/                Landing, Auth, Dashboard, ResumeReview, RepoAudit, Assistant, Profile
+  src/pages/                Landing, Auth, Dashboard, ResumeReview, RepoAudit, Assistant, Agent, Profile
   src/components/           UI primitives, report components (scores, checklist)
   src/services/             API and socket clients
 ```
@@ -127,4 +144,5 @@ Frontend/
 - Scanned or image-only PDFs cannot be read (no OCR).
 - The AI review sees at most six files and about 24,000 characters of code, so it is a first pass, not a full code review.
 - Private repositories are not supported.
+- The agent only sees what its tools return (8,000 characters per file), so on large files it can miss code further down.
 - AI feedback can be wrong; the rule-based checks are the reliable part of every score.

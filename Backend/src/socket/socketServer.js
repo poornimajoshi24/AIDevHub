@@ -6,6 +6,7 @@ import { User } from '../models/User.model.js';
 import { Resume } from '../models/Resume.model.js';
 import { GithubAudit } from '../models/GithubAudit.model.js';
 import { streamChatCompletion, isLLMConfigured } from '../services/llm.js';
+import { registerAgentHandlers } from './agentHandlers.js';
 
 let io = null;
 
@@ -139,6 +140,8 @@ export const initSocketServer = (httpServer) => {
     });
 
     socket.on('disconnect', () => abort?.abort());
+
+    registerAgentHandlers(socket);
   });
 
   return io;

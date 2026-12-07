@@ -56,6 +56,9 @@ async function gh(path, { raw = false, allow404 = false } = {}) {
       throw new ApiError(429, 'GitHub API rate limit reached. Add a GITHUB_TOKEN to Backend/.env or try again later.');
     }
   }
+  if (response.status === 401) {
+    throw new ApiError(502, 'GitHub rejected the server\'s GITHUB_TOKEN (expired or revoked). Replace it or remove it.');
+  }
   if (response.status === 409) return null; // empty repository
   if (!response.ok) throw new ApiError(502, `GitHub API error ${response.status} for ${path}`);
   return raw ? response.text() : response.json();
@@ -242,4 +245,13 @@ export async function collectRepoData(repoInput) {
     fetchedFiles,
     languageBreakdown,
   };
+}
+
+/** Reads one file from a repository's default branch (raw text), or null if it does not exist. */
+export async function readRepoFile(repoInput, path) {
+  const { owner, repo } = parseRepoUrl(repoInput);
+  const clean = String(path || '').replace(/^\/+/, '');
+  if (!clean || clean.includes('..')) throw new ApiError(400, 'Invalid file path.');
+  const encoded = clean.split('/').map(encodeURIComponent).join('/');
+  return gh(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encoded}`, { raw: true, allow404: true });
 }

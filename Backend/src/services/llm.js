@@ -133,6 +133,41 @@ export async function streamChatCompletion({ messages, onToken, temperature = 0.
   }
 }
 
+/**
+ * One step of tool calling (OpenAI "tools" format, supported by Groq).
+ * Returns the assistant message: { role, content, tool_calls? }. Send that message back in
+ * `messages`, followed by one { role: 'tool', tool_call_id, content } per call.
+ */
+export async function chatWithTools(options, attempt = 1) {
+  try {
+    return await requestWithTools(options);
+  } catch (error) {
+    // Groq answers 400 "tool_use_failed" when the model writes a malformed tool call; one retry usually fixes it.
+    if (attempt < 2 && /tool_use_failed/.test(error.message) && !options.signal?.aborted) return chatWithTools(options, attempt + 1);
+    throw error;
+  }
+}
+
+async function requestWithTools({ messages, tools, temperature = 0.2, maxTokens = 3000, signal }) {
+  assertConfigured();
+  const { response, done } = await post(
+    { messages, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}), temperature, max_tokens: maxTokens },
+    signal
+  );
+  try {
+    const data = await response.json();
+    const message = data?.choices?.[0]?.message;
+    if (!message) throw new ApiError(502, 'AI provider returned an empty response.');
+    return {
+      role: 'assistant',
+      content: message.content || '',
+      ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+    };
+  } finally {
+    done();
+  }
+}
+
 /** Parses JSON from a model reply, tolerating ```json fences or extra text around it. */
 export function parseJsonResponse(text) {
   const cleaned = String(text).replace(/```(?:json)?/gi, '').trim();
