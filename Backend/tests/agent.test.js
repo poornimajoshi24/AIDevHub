@@ -139,6 +139,43 @@ describe('runAgent loop', () => {
     expect(requests[3].tools).toBeUndefined();
   });
 
+  test('shortens tool results from older rounds so each request stays small', async () => {
+    const big = 'x'.repeat(4000);
+    const requests = [];
+    const replies = [
+      assistant('', [toolCall('c1', 'read_file', { path: 'a.js' })]),
+      assistant('', [toolCall('c2', 'read_file', { path: 'b.js' })]),
+      assistant('', [toolCall('c3', 'read_file', { path: 'c.js' })]),
+      assistant('done'),
+    ];
+    const complete = async ({ messages }) => {
+      requests.push(messages.filter((m) => m.role === 'tool').map((m) => m.content.length));
+      return replies.shift();
+    };
+    const toolbox = fakeToolbox({ read_file: () => ({ result: big, summary: '' }) });
+    await runAgent({ task: 't', complete, toolbox });
+
+    // Round 3 sees round 1 shortened and round 2 in full; round 4 sees rounds 1-2 shortened.
+    expect(requests[2][0]).toBeLessThan(1400);
+    expect(requests[2][1]).toBe(4000);
+    expect(requests[3].slice(0, 2).every((n) => n < 1400)).toBe(true);
+    expect(requests[3][2]).toBe(4000);
+  });
+
+  test('a failed request keeps the steps done so far', async () => {
+    let n = 0;
+    const complete = async () => {
+      n += 1;
+      if (n === 2) throw new Error('provider down');
+      return assistant('', [toolCall('c1', 'list_my_audits', {})]);
+    };
+    const toolbox = fakeToolbox({ list_my_audits: () => ({ result: [], summary: '0 recent audits' }) });
+    await expect(runAgent({ task: 't', complete, toolbox })).rejects.toMatchObject({
+      message: 'provider down',
+      steps: [expect.objectContaining({ name: 'list_my_audits', ok: true })],
+    });
+  });
+
   test('does not start another round once stopped', async () => {
     const controller = new AbortController();
     const complete = async () => {
@@ -215,6 +252,28 @@ test('chatWithTools retries once when the provider rejects a malformed tool call
   });
   await expect(chatWithTools({ messages: [], tools: AGENT_TOOLS })).resolves.toMatchObject({ content: 'ok' });
   expect(calls).toBe(2);
+});
+
+test('waits when the provider hits its per-minute token limit, then retries', async () => {
+  let calls = 0;
+  mock.on('https://llm.test/', () => {
+    calls += 1;
+    return calls === 1
+      ? jsonResponse({ error: { message: 'Rate limit reached ... tokens per minute (TPM): Limit 8000. Please try again in 0.2s.' } }, 429)
+      : llmMessage({ role: 'assistant', content: 'ok' });
+  });
+  const waits = [];
+  await expect(chatWithTools({ messages: [], tools: AGENT_TOOLS, onWait: (s) => waits.push(s) })).resolves.toMatchObject({ content: 'ok' });
+  expect(waits).toEqual([1]);
+  expect(calls).toBe(2);
+});
+
+test('does not wait for long rate limits and explains them in plain words', async () => {
+  mock.on('https://llm.test/', () => jsonResponse({ error: { message: 'tokens per minute (TPM). Please try again in 45.5s.' } }, 429));
+  await expect(chatWithTools({ messages: [], tools: AGENT_TOOLS })).rejects.toMatchObject({
+    statusCode: 429,
+    message: expect.stringMatching(/per-minute token limit.*about 46 seconds/),
+  });
 });
 
 describe('agent over Socket.IO', () => {

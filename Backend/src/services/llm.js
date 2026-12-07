@@ -56,8 +56,21 @@ async function post(body, signal) {
         `The AI model "${config.llm.model}" is not available for this API key. Set LLM_MODEL to a model listed by your provider (see README).`
       );
     }
-    const status = response.status === 429 ? 429 : 502;
-    throw new ApiError(status, `AI provider returned ${response.status}: ${text.slice(0, 300)}`);
+    if (response.status === 429) {
+      // Groq says "Please try again in 16.6s"; other providers send a Retry-After header.
+      const hinted = Number(text.match(/try again in ([\d.]+)\s*s/i)?.[1] || response.headers.get('retry-after'));
+      const seconds = Number.isFinite(hinted) && hinted > 0 ? Math.ceil(hinted) : 20;
+      const perMinute = /tokens per minute|TPM/i.test(text);
+      const error = new ApiError(
+        429,
+        perMinute
+          ? `The AI provider's per-minute token limit was reached (free plans allow only a few requests a minute). Try again in about ${seconds} seconds.`
+          : `The AI provider's rate limit was reached. Try again in about ${seconds} seconds.`
+      );
+      error.retryAfterMs = seconds * 1000;
+      throw error;
+    }
+    throw new ApiError(502, `AI provider returned ${response.status}: ${text.slice(0, 300)}`);
   }
   return { response, done: () => clearTimeout(timeout) };
 }
@@ -138,17 +151,41 @@ export async function streamChatCompletion({ messages, onToken, temperature = 0.
  * Returns the assistant message: { role, content, tool_calls? }. Send that message back in
  * `messages`, followed by one { role: 'tool', tool_call_id, content } per call.
  */
+const MAX_RATE_LIMIT_WAIT_MS = 30_000;
+
+/** Waits `ms`, but stops early (with an error) if the run is stopped. */
+const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new ApiError(499, 'Stopped.'));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(new ApiError(499, 'Stopped.'));
+    }, { once: true });
+  });
+
+/**
+ * Retries the two errors a tool-calling loop hits in practice:
+ * - Groq's 400 "tool_use_failed" when the model writes a malformed tool call (retried once);
+ * - 429 per-minute limits on free plans: waits the time the provider asks for (up to 30 s) and retries twice.
+ * `onWait(seconds)` is called before each wait so the UI can say why it paused.
+ */
 export async function chatWithTools(options, attempt = 1) {
   try {
     return await requestWithTools(options);
   } catch (error) {
-    // Groq answers 400 "tool_use_failed" when the model writes a malformed tool call; one retry usually fixes it.
-    if (attempt < 2 && /tool_use_failed/.test(error.message) && !options.signal?.aborted) return chatWithTools(options, attempt + 1);
+    if (options.signal?.aborted) throw error;
+    if (attempt < 2 && /tool_use_failed/.test(error.message)) return chatWithTools(options, attempt + 1);
+    if (attempt <= 2 && error.statusCode === 429 && error.retryAfterMs && error.retryAfterMs <= MAX_RATE_LIMIT_WAIT_MS) {
+      options.onWait?.(Math.ceil(error.retryAfterMs / 1000));
+      await sleep(error.retryAfterMs + 500, options.signal);
+      return chatWithTools(options, attempt + 1);
+    }
     throw error;
   }
 }
 
-async function requestWithTools({ messages, tools, temperature = 0.2, maxTokens = 3000, signal }) {
+async function requestWithTools({ messages, tools, temperature = 0.2, maxTokens = 1500, signal }) {
   assertConfigured();
   const { response, done } = await post(
     { messages, ...(tools?.length ? { tools, tool_choice: 'auto' } : {}), temperature, max_tokens: maxTokens },

@@ -62,6 +62,7 @@ export function registerAgentHandlers(socket, { runner = runAgent } = {}) {
       Object.assign(run, { status: result.status, steps: result.steps, answer: result.answer });
     } catch (error) {
       const stopped = abort.signal.aborted;
+      run.steps = error.steps || [];
       run.status = stopped ? 'stopped' : 'error';
       run.error = stopped ? '' : error.message || 'The agent failed.';
       if (!stopped) {

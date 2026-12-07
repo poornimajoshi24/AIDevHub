@@ -15,7 +15,11 @@ import { GithubAudit } from '../models/GithubAudit.model.js';
 
 export const MAX_STEPS = 8;
 const MAX_FILE_READS = 6;
-const MAX_TOOL_RESULT_CHARS = 8000;
+const MAX_TOOL_RESULT_CHARS = 5000;
+// Every round resends the whole conversation, so results from earlier rounds are shortened
+// to keep each request small (free AI plans allow only a few thousand tokens per minute).
+const OLD_RESULT_CHARS = 1200;
+const KEEP_FULL_ROUNDS = 1;
 
 const repoParam = {
   repo: { type: 'string', description: 'GitHub repository as owner/name or a github.com URL' },
@@ -130,8 +134,8 @@ export function createToolbox({ userId }) {
         file_count: blobs.length,
         top_level_entries: topLevel,
         commits_sampled: d.commits.length,
-        recent_commit_messages: d.commits.slice(0, 10).map((c) => c.commit?.message?.split('\n')[0]),
-        readme_excerpt: (d.readme || '(no README)').slice(0, 1500),
+        recent_commit_messages: d.commits.slice(0, 8).map((c) => c.commit?.message?.split('\n')[0]),
+        readme_excerpt: (d.readme || '(no README)').slice(0, 800),
       };
       const main = d.languageBreakdown[0];
       return { result, summary: `${d.meta.full_name}: ${blobs.length} files${main ? `, ${main.name} ${main.percent}%` : ''}, ${d.commits.length} commits sampled` };
@@ -151,7 +155,7 @@ export function createToolbox({ userId }) {
       const d = await repoData(repo);
       const paths = d.files.filter((f) => f.type === 'blob' && f.path.startsWith(prefix)).map((f) => f.path);
       return {
-        result: { total: paths.length, files: paths.slice(0, 200), truncated: paths.length > 200 },
+        result: { total: paths.length, files: paths.slice(0, 120), truncated: paths.length > 120 },
         summary: `${paths.length} files${prefix ? ` under ${prefix}` : ''}`,
       };
     },
@@ -206,6 +210,19 @@ export function createToolbox({ userId }) {
   };
 }
 
+/** Shortens tool results from rounds before the last KEEP_FULL_ROUNDS (the model has already read them). */
+function compactOldResults(messages, round) {
+  for (const m of messages) {
+    if (m.role === 'tool' && m.round <= round - 1 - KEEP_FULL_ROUNDS && m.content.length > OLD_RESULT_CHARS && !m.compacted) {
+      m.content = `${m.content.slice(0, OLD_RESULT_CHARS)}\n… [shortened: you already read this result in an earlier step]`;
+      m.compacted = true;
+    }
+  }
+}
+
+/** The provider only accepts its own fields, so drop the bookkeeping ones before sending. */
+const forProvider = (messages) => messages.map(({ round, compacted, ...m }) => m);
+
 const parseArgs = (raw) => {
   if (raw == null || raw === '') return {};
   if (typeof raw === 'object') return raw;
@@ -222,12 +239,22 @@ export async function runAgent({ task, userId, onEvent = () => {}, signal, compl
     { role: 'user', content: task },
   ];
   const steps = [];
+  const onWait = (seconds) => onEvent({ type: 'waiting', seconds });
+  const ask = async (tools) => {
+    try {
+      return await complete({ messages: forProvider(messages), tools, signal, onWait });
+    } catch (error) {
+      error.steps = steps; // keep what was done so far, so a failed run still shows its steps
+      throw error;
+    }
+  };
 
   for (let round = 1; round <= maxSteps; round += 1) {
     if (signal?.aborted) return { answer: '', steps, status: 'stopped' };
     onEvent({ type: 'thinking', round });
+    compactOldResults(messages, round);
 
-    const message = await complete({ messages, tools: AGENT_TOOLS, signal });
+    const message = await ask(AGENT_TOOLS);
     messages.push(message);
 
     if (!message.tool_calls) {
@@ -262,14 +289,15 @@ export async function runAgent({ task, userId, onEvent = () => {}, signal, compl
 
       steps.push(step);
       onEvent({ type: 'tool_result', id: call.id, name, ok: step.ok, summary: step.summary });
-      messages.push({ role: 'tool', tool_call_id: call.id, content: output });
+      messages.push({ role: 'tool', tool_call_id: call.id, content: output, round });
     }
   }
 
   // Out of rounds: ask for an answer with what has been gathered, without tools.
   onEvent({ type: 'thinking', round: maxSteps + 1 });
   messages.push({ role: 'user', content: 'You have used all tool calls. Answer the task now using only the information gathered so far.' });
-  const final = await complete({ messages, tools: undefined, signal });
+  compactOldResults(messages, maxSteps + 1);
+  const final = await ask(undefined);
   onEvent({ type: 'answer', content: final.content });
   return { answer: final.content, steps, status: 'limit' };
 }
