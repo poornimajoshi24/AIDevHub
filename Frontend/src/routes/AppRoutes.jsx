@@ -9,6 +9,7 @@ import Dashboard from '../pages/Dashboard';
 import ResumeReview from '../pages/ResumeReview';
 import RepoAudit from '../pages/RepoAudit';
 import Assistant from '../pages/Assistant';
+import Agent from '../pages/Agent';
 import Profile from '../pages/Profile';
 import NotFound from '../pages/NotFound';
 
@@ -36,6 +37,8 @@ export function AppRoutes() {
         <Route path="/github" element={<RepoAudit />} />
         <Route path="/github/:id" element={<RepoAudit />} />
         <Route path="/chat" element={<Assistant />} />
+        <Route path="/agent" element={<Agent />} />
+        <Route path="/agent/:id" element={<Agent />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
 

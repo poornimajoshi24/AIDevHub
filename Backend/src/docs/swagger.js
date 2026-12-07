@@ -26,13 +26,15 @@ export const swaggerSpec = {
     description:
       'Resume review, GitHub repository audits and an AI assistant for student developers. ' +
       'Authentication uses HttpOnly cookies set by /auth/login and /auth/register. ' +
-      'The assistant runs over Socket.IO (event `send_chat_message`, replies as `ai_stream_chunk`) and is not listed here.',
+      'The assistant runs over Socket.IO (event `send_chat_message`, replies as `ai_stream_chunk`). ' +
+      'Agent runs also start over Socket.IO (event `agent_run { task }`, live steps as `agent_event`, stop with `agent_stop`); saved runs are listed below.',
   },
   servers: [{ url: '/', description: 'This server' }],
   tags: [
     { name: 'Auth', description: 'Accounts, sessions, email verification and passwords' },
     { name: 'Resumes', description: 'Resume review (requires a verified email)' },
     { name: 'GitHub', description: 'Repository audits (requires a verified email)' },
+    { name: 'Agent', description: 'Agent mode: saved runs and available tools (requires a verified email)' },
     { name: 'System', description: 'Health and admin' },
   ],
   components: {
@@ -236,6 +238,13 @@ export const swaggerSpec = {
     '/api/v1/github/{id}': {
       get: { tags: ['GitHub'], summary: 'Get one audit', parameters: [idParam], responses: { 200: ok('data: { audit }'), 404: err('Not found') } },
       delete: { tags: ['GitHub'], summary: 'Delete one audit', parameters: [idParam], responses: { 200: ok('Deleted'), 404: err('Not found') } },
+    },
+
+    '/api/v1/agent/tools': { get: { tags: ['Agent'], summary: 'Tools the agent can call', responses: { 200: ok('data: { tools, maxSteps, configured }') } } },
+    '/api/v1/agent/runs': { get: { tags: ['Agent'], summary: 'Your 20 most recent agent runs', responses: { 200: ok('data: { runs }') } } },
+    '/api/v1/agent/runs/{id}': {
+      get: { tags: ['Agent'], summary: 'One run with every step and the answer', parameters: [idParam], responses: { 200: ok('data: { run }'), 404: err('Not found') } },
+      delete: { tags: ['Agent'], summary: 'Delete one run', parameters: [idParam], responses: { 200: ok('Deleted'), 404: err('Not found') } },
     },
 
     '/api/v1/health': { get: { tags: ['System'], summary: 'Health check and AI status', ...PUBLIC, responses: { 200: ok('data: { status, uptime, ai: { configured, model } }') } } },

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { LayoutGrid, FileText, Github, MessageSquare, User, LogOut, Menu, X } from 'lucide-react';
+import { LayoutGrid, FileText, Github, MessageSquare, Bot, User, LogOut, Menu, X } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { useAuth } from '../hooks/useAuth';
 import { getAIStatus } from '../services/healthAPI';
@@ -12,6 +12,7 @@ const NAV = [
   { to: '/resume', label: 'Resume review', icon: FileText },
   { to: '/github', label: 'Repository audit', icon: Github },
   { to: '/chat', label: 'Assistant', icon: MessageSquare },
+  { to: '/agent', label: 'Agent', icon: Bot },
   { to: '/profile', label: 'Profile', icon: User },
 ];
 
