@@ -15,7 +15,7 @@
     "start:prod": "node Backend/server.js"
   },
   "author": "Poornima Joshi",
-  "license": "ISC",
+  "license": "MIT",
   "engines": {
     "node": ">=22"
   }

@@ -57,7 +57,7 @@ task ──▶ LLM ──tool_calls──▶ run tools ──results──▶ LL
 
 1. The model gets the task and six tools, which wrap the code the other features already use: `get_repo_overview` and `run_quality_checks` (`githubRepo.js`), `list_files`, `read_file`, `get_my_resume_review` and `list_my_audits` (MongoDB).
 2. Each round, the model either asks for one or more tool calls or answers. Tool results go back as `tool` messages. Errors (unknown tool, invalid JSON arguments, missing file) are returned to the model as results, so it can correct itself instead of crashing the run.
-3. Limits keep it predictable: at most 8 rounds (then it must answer with what it has), 6 file reads per run, 8,000 characters per tool result, 10 runs per user per hour. Repository data is fetched once per run and reused across tools.
+3. Limits keep it predictable: at most 8 rounds (then it must answer with what it has), 6 file reads per run, 5,000 characters per tool result (older results are shortened to 1,200 so each request stays small), 10 runs per user per hour. Repository data is fetched once per run and reused across tools.
 4. Every step is streamed over Socket.IO (`agent_run` → `agent_event`) and the run is saved, so past runs can be reopened (`GET /api/v1/agent/runs`).
 
 ### Accounts
@@ -78,7 +78,7 @@ task ──▶ LLM ──tool_calls──▶ run tools ──results──▶ LL
 ## Tech stack
 **Frontend:** React 18, React Router, Tailwind CSS, Socket.IO client, react-markdown
 **Backend:** Node.js, Express, MongoDB/Mongoose, Socket.IO, JWT, Multer, unpdf, mammoth, Winston, optional Redis (cache and BullMQ email queue, with in-memory fallback)
-**Testing:** Jest, Supertest, mongodb-memory-server (73 tests)
+**Testing:** Jest, Supertest, mongodb-memory-server (90 tests)
 **DevOps:** Docker, docker-compose, GitHub Actions
 
 ## Running locally
@@ -122,7 +122,7 @@ docker compose up --build              # http://localhost:5001
 cd Backend && npm test
 ```
 
-86 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end, and the agent (loop order, error recovery, step limit, stop, tool caching, and a full run over Socket.IO with a mocked model that makes tool calls). The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
+90 tests cover the resume checks and normalisation, PDF/DOCX/TXT extraction, the repository checks and file selection, the LLM client (including streaming), auth (role escalation, token exposure), and the resume, audit and chat endpoints end to end, and the agent (loop order, error recovery, step limit, stop, tool caching, and a full run over Socket.IO with a mocked model that makes tool calls). The LLM and GitHub APIs are mocked so the tests run offline. Set `TEST_MONGODB_URI` to use a real MongoDB instead of the in-memory one.
 
 ## Project structure
 ```
@@ -144,5 +144,9 @@ Frontend/
 - Scanned or image-only PDFs cannot be read (no OCR).
 - The AI review sees at most six files and about 24,000 characters of code, so it is a first pass, not a full code review.
 - Private repositories are not supported.
-- The agent only sees what its tools return (8,000 characters per file), so on large files it can miss code further down.
+- The agent only sees what its tools return (5,000 characters per file), so on large files it can miss code further down.
 - AI feedback can be wrong; the rule-based checks are the reliable part of every score.
+
+## License
+
+[MIT](LICENSE)
