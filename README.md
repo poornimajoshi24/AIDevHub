@@ -21,9 +21,9 @@ The results below are real output from the live site (resume review of a sample 
 |---|---|
 | ![Landing page](docs/screenshots/landing.png) | ![Overview](docs/screenshots/dashboard.png) |
 
-**Agent mode** while it works (each step is a tool call the model chose):
+**Agent mode** on the live site, auditing another repository (each step is a tool call the model chose):
 
-![Agent mode running on the AIDevHub repository](docs/screenshots/agent.png)
+![Agent mode auditing the Code Execution Visualizer repository: 5 tool calls, then a table of the 3 biggest problems](docs/screenshots/agent.png)
 
 ## How it works
 
